@@ -449,69 +449,146 @@ class Labeled extends StatelessWidget {
   }
 }
 
-/// One line of chips that scrolls sideways (keeps the chip look, takes
-/// one row instead of several). Single choice; tapping again clears it.
-class ChoiceRow<T> extends StatelessWidget {
-  const ChoiceRow({
+/// A field that shows the chosen option and opens a bottom sheet with all
+/// the options (single choice). The sheet offers "Not set" to clear it.
+class SelectField<T> extends StatelessWidget {
+  const SelectField({
     super.key,
+    required this.title,
     required this.values,
     required this.selected,
     required this.labelOf,
     required this.onChanged,
   });
+  final String title;
   final List<T> values;
   final T? selected;
   final String Function(T) labelOf;
   final ValueChanged<T?> onChanged;
 
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final v in values)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(labelOf(v)),
-              selected: selected == v,
-              onSelected: (s) => onChanged(s ? v : null),
-            ),
+  Future<void> _open(BuildContext context) async {
+    final picked = await showModalBottomSheet<_Picked<T>>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(title, style: Theme.of(sheet).textTheme.titleLarge),
+              ),
+              for (final v in values)
+                ListTile(
+                  title: Text(labelOf(v)),
+                  trailing: v == selected
+                      ? Icon(Icons.check, color: Theme.of(sheet).colorScheme.primary)
+                      : null,
+                  selected: v == selected,
+                  onTap: () => Navigator.pop(sheet, _Picked(v)),
+                ),
+              ListTile(
+                title: const Text('Not set'),
+                trailing: selected == null
+                    ? Icon(Icons.check, color: Theme.of(sheet).colorScheme.primary)
+                    : null,
+                onTap: () => Navigator.pop(sheet, _Picked<T>(null)),
+              ),
+            ],
           ),
-      ]),
+        ),
+      ),
     );
+    if (picked != null) onChanged(picked.value);
   }
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+        value: selected == null ? null : labelOf(selected as T),
+        placeholder: 'Not set',
+        onTap: () => _open(context),
+      );
 }
 
-/// Same as [ChoiceRow] but several values can be selected.
-class MultiChoiceRow<T> extends StatelessWidget {
-  const MultiChoiceRow({
+class _Picked<T> {
+  const _Picked(this.value);
+  final T? value;
+}
+
+/// Like [SelectField] but several options can be ticked.
+class MultiSelectField<T> extends StatelessWidget {
+  const MultiSelectField({
     super.key,
+    required this.title,
     required this.values,
     required this.selected,
     required this.labelOf,
-    required this.onToggle,
+    required this.onChanged,
   });
+  final String title;
   final List<T> values;
   final Set<T> selected;
   final String Function(T) labelOf;
-  final void Function(T value, bool selected) onToggle;
+  final ValueChanged<Set<T>> onChanged;
 
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final v in values)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: FilterChip(
-              label: Text(labelOf(v)),
-              selected: selected.contains(v),
-              onSelected: (s) => onToggle(v, s),
+  Future<void> _open(BuildContext context) async {
+    final result = await showModalBottomSheet<Set<T>>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final picked = {...selected};
+        return StatefulBuilder(
+          builder: (sheet, setState) => SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.75),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(title, style: Theme.of(sheet).textTheme.titleLarge),
+                  ),
+                ),
+                Flexible(
+                  child: ListView(shrinkWrap: true, children: [
+                    for (final v in values)
+                      CheckboxListTile(
+                        title: Text(labelOf(v)),
+                        value: picked.contains(v),
+                        onChanged: (on) =>
+                            setState(() => on == true ? picked.add(v) : picked.remove(v)),
+                      ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sheet, picked),
+                      child: const Text('Done'),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ),
-      ]),
+        );
+      },
     );
+    if (result != null) onChanged(result);
   }
+
+  @override
+  Widget build(BuildContext context) => PickerField(
+        value: selected.isEmpty
+            ? null
+            : [for (final v in values) if (selected.contains(v)) labelOf(v)].join(', '),
+        placeholder: 'Not set',
+        onTap: () => _open(context),
+      );
 }

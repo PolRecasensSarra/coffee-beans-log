@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -322,14 +323,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       title: _isNew ? 'New coffee' : 'Edit coffee',
       onSave: _save,
       saving: _saving,
-      actions: [
-        IconButton(
-          tooltip: c.isFavorite ? 'Remove from favourites' : 'Add to favourites',
-          icon: Icon(c.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
-              color: c.isFavorite ? Colors.amber.shade700 : null),
-          onPressed: () => setState(() => c.isFavorite = !c.isFavorite),
-        ),
-      ],
       // A new coffee prefilled from a lookup counts as "changed": leaving
       // would lose the imported data.
       isDirty: () =>
@@ -523,6 +516,9 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                     child: TextFormField(
                       controller: _sca,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'^\d{0,3}([.,]\d{0,2})?')),
+                      ],
                       onChanged: (_) => setState(() {}),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return null;
@@ -540,11 +536,22 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                           ? '80+ points is specialty by definition'
                           : 'Specialty without a published score',
                       child: FilterChip(
+                        // No check mark: the chip keeps the same width when
+                        // toggled, so the score field never resizes.
+                        showCheckmark: false,
+                        avatar: Icon(
+                          (scoredSpecialty || c.isSpecialty)
+                              ? Icons.workspace_premium
+                              : Icons.workspace_premium_outlined,
+                          size: 18,
+                        ),
                         label: const Text('Specialty'),
                         selected: scoredSpecialty || c.isSpecialty,
-                        onSelected: scoredSpecialty
-                            ? null
-                            : (v) => setState(() => c.isSpecialty = v),
+                        // Stays visibly selected (not greyed out) when the score
+                        // makes it specialty; tapping then just explains why.
+                        onSelected: (v) => scoredSpecialty
+                            ? showSnack(context, 'A score of 80 or more is always specialty')
+                            : setState(() => c.isSpecialty = v),
                       ),
                     ),
                   ),
@@ -552,7 +559,8 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               ),
               Labeled(
                 label: 'Roast level',
-                child: ChoiceRow<RoastLevel>(
+                child: SelectField<RoastLevel>(
+                  title: 'Roast level',
                   values: RoastLevel.values,
                   selected: c.roastLevel,
                   labelOf: (r) => r.label,
@@ -561,7 +569,8 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               ),
               Labeled(
                 label: 'Process',
-                child: ChoiceRow<ProcessMethod>(
+                child: SelectField<ProcessMethod>(
+                  title: 'Process',
                   values: ProcessMethod.values,
                   selected: c.process,
                   labelOf: (p) => p.label,
@@ -570,7 +579,8 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               ),
               Labeled(
                 label: 'Species',
-                child: ChoiceRow<Species>(
+                child: SelectField<Species>(
+                  title: 'Species',
                   values: Species.values,
                   selected: c.species,
                   labelOf: (s) => s.label,
@@ -588,11 +598,12 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 ),
               Labeled(
                 label: 'Recommended for',
-                child: MultiChoiceRow<BrewTarget>(
+                child: MultiSelectField<BrewTarget>(
+                  title: 'Recommended for',
                   values: BrewTarget.values,
                   selected: c.bestFor,
                   labelOf: (b) => b.label,
-                  onToggle: (b, s) => setState(() => s ? c.bestFor.add(b) : c.bestFor.remove(b)),
+                  onChanged: (v) => setState(() => c.bestFor = v),
                 ),
               ),
               Labeled(
