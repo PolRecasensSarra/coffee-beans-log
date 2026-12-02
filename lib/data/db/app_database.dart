@@ -6,7 +6,9 @@ import '../legacy_migration.dart';
 /// tests can run against an in-memory FFI database.
 class AppDatabase {
   /// v1: Magnifica-only brew_settings. v2: user equipment + recipes.
-  static const int schemaVersion = 2;
+  /// v3: per-drink default values on equipment.
+  /// v4: purchases can be marked as finished.
+  static const int schemaVersion = 4;
   static const String fileName = 'remembrew.db';
 
   /// [legacyGrindMax] is the grinder range the user had configured in v1;
@@ -26,6 +28,13 @@ class AppDatabase {
           if (from < 2) {
             await createEquipmentTables(db);
             await migrateBrewSettingsTable(db, grindMax: legacyGrindMax);
+          } else if (from < 3) {
+            await db.execute(
+                "ALTER TABLE equipment ADD COLUMN defaults_json TEXT NOT NULL DEFAULT '{}'");
+            await fillStandardDefaults(db);
+          }
+          if (from < 4) {
+            await _addColumnIfMissing(db, 'purchases', 'finished_date', 'INTEGER');
           }
         },
       ),
@@ -97,10 +106,18 @@ class AppDatabase {
         shop TEXT,
         roast_date INTEGER,
         opened_date INTEGER,
+        finished_date INTEGER,
         notes TEXT
       )''');
     batch.execute('CREATE INDEX idx_purchases_coffee ON purchases(coffee_id)');
     await batch.commit(noResult: true);
+  }
+
+  static Future<void> _addColumnIfMissing(
+      DatabaseExecutor db, String table, String column, String type) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    if (cols.any((c) => c['name'] == column)) return;
+    await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
   }
 
   static Future<void> createEquipmentTables(DatabaseExecutor db) async {
@@ -114,6 +131,7 @@ class AppDatabase {
         notes TEXT,
         params_json TEXT NOT NULL,
         drinks_json TEXT NOT NULL,
+        defaults_json TEXT NOT NULL DEFAULT '{}',
         position INTEGER NOT NULL DEFAULT 0
       )''');
     batch.execute('''

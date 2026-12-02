@@ -267,6 +267,7 @@ class Purchase {
     this.shop,
     this.roastDate,
     this.openedDate,
+    this.finishedDate,
     this.notes,
   }) : date = date ?? DateTime.now();
 
@@ -279,7 +280,13 @@ class Purchase {
   String? shop;
   DateTime? roastDate;
   DateTime? openedDate;
+
+  /// When the bag was used up. A finished bag leaves "On my shelf" and is no
+  /// longer tracked for freshness.
+  DateTime? finishedDate;
   String? notes;
+
+  bool get isFinished => finishedDate != null;
 
   /// Price per kilogram, when both price and weight are known.
   double? get pricePerKg =>
@@ -297,6 +304,7 @@ class Purchase {
         'shop': shop,
         'roast_date': roastDate?.millisecondsSinceEpoch,
         'opened_date': openedDate?.millisecondsSinceEpoch,
+        'finished_date': finishedDate?.millisecondsSinceEpoch,
         'notes': notes,
       };
 
@@ -310,6 +318,7 @@ class Purchase {
         shop: r['shop'] as String?,
         roastDate: _toDate(r['roast_date']),
         openedDate: _toDate(r['opened_date']),
+        finishedDate: _toDate(r['finished_date']),
         notes: r['notes'] as String?,
       );
 }
@@ -337,11 +346,19 @@ class RecipeListItem {
 /// A coffee as shown in the library list.
 class CoffeeListItem {
   CoffeeListItem(this.coffee, this.lastPurchase, this.purchaseCount,
-      {this.favoriteRecipe});
+      {this.favoriteRecipe, this.lastRoastDate, this.lastOpenedDate, this.lastFinishedDate});
   final Coffee coffee;
   final DateTime? lastPurchase;
   final int purchaseCount;
 
   /// "Equipment · Drink" of the recipe marked as favourite, if any.
   final String? favoriteRecipe;
+
+  /// Roast / opening dates of the most recent purchase (for freshness).
+  final DateTime? lastRoastDate;
+  final DateTime? lastOpenedDate;
+  final DateTime? lastFinishedDate;
+
+  /// Still have it: no purchase logged yet, or the latest bag isn't finished.
+  bool get onShelf => lastFinishedDate == null;
 }

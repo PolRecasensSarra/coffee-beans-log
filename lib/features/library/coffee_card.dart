@@ -1,30 +1,67 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:intl/intl.dart';
+import '../../domain/freshness.dart';
 
 import '../../domain/models.dart';
 import '../common/widgets.dart';
 
-class CoffeeCard extends StatelessWidget {
-  const CoffeeCard({super.key, required this.item});
+class CoffeeCard extends ConsumerWidget {
+  const CoffeeCard({
+    super.key,
+    required this.item,
+    this.selected,
+    this.onTap,
+    this.onLongPress,
+  });
   final CoffeeListItem item;
 
+  /// Non-null while picking coffees to compare: shows a check mark.
+  final bool? selected;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = item.coffee;
+    final freshness = Freshness.of(c,
+        roastDate: item.lastRoastDate,
+        openedDate: item.lastOpenedDate,
+        finishedDate: item.lastFinishedDate);
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final notes = c.roasterNotes.isNotEmpty ? c.roasterNotes : c.flavorTags;
 
+    final isSelected = selected == true;
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: isSelected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
+      ),
       child: InkWell(
-        onTap: () => context.push('/coffee/${c.id}'),
+        onTap: onTap ?? () => context.push('/coffee/${c.id}'),
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Hero(tag: 'coffee-thumb-${c.id}', child: CoffeeThumb(coffee: c, size: 76)),
+              Stack(children: [
+                Hero(tag: 'coffee-thumb-${c.id}', child: CoffeeThumb(coffee: c, size: 76)),
+                if (selected != null)
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: Icon(
+                      isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+                      color: isSelected ? scheme.primary : Colors.white,
+                      shadows: const [Shadow(blurRadius: 4, color: Colors.black45)],
+                    ),
+                  ),
+              ]),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -41,7 +78,7 @@ class CoffeeCard extends StatelessWidget {
                           ),
                         ),
                         if (c.isFavorite)
-                          Icon(Icons.favorite, size: 16, color: scheme.error),
+                          Icon(Icons.star_rounded, size: 18, color: Colors.amber.shade700),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -59,6 +96,14 @@ class CoffeeCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic),
                       ),
+                    ],
+                    if (freshness != null) ...[
+                      const SizedBox(height: 4),
+                      FreshnessBadge(freshness: freshness),
+                    ] else if (item.lastFinishedDate != null) ...[
+                      const SizedBox(height: 4),
+                      Text('Finished ${DateFormat.MMMd().format(item.lastFinishedDate!)}',
+                          style: t.labelMedium?.copyWith(color: scheme.outline)),
                     ],
                     if (item.favoriteRecipe != null) ...[
                       const SizedBox(height: 4),

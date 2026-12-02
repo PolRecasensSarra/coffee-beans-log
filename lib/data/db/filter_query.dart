@@ -122,6 +122,11 @@ SqlClause buildFilterClause(CoffeeFilter f) {
     conds.add('c.composition = ?');
     args.add(f.composition!.name);
   }
+  if (f.shelf == ShelfView.onShelf) {
+    // No purchase logged yet, or the latest bag is not finished.
+    conds.add('(SELECT p.finished_date FROM purchases p WHERE p.coffee_id = c.id '
+        'ORDER BY p.date DESC, p.id DESC LIMIT 1) IS NULL');
+  }
   if (f.favoritesOnly) conds.add('c.is_favorite = 1');
   if (f.wouldBuyAgainOnly) conds.add('c.would_buy_again = 1');
 

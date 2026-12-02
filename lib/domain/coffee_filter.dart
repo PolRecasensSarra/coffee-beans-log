@@ -15,6 +15,15 @@ class NumRange<T extends num> {
   int get hashCode => Object.hash(min, max);
 }
 
+/// Which coffees the library shows.
+enum ShelfView {
+  onShelf('On my shelf'),
+  all('All coffees');
+
+  const ShelfView(this.label);
+  final String label;
+}
+
 /// Every search / filter criterion of the library. Immutable.
 class CoffeeFilter {
   const CoffeeFilter({
@@ -39,6 +48,7 @@ class CoffeeFilter {
     this.wouldBuyAgainOnly = false,
     this.sort = SortOption.recent,
     this.sortReversed = false,
+    this.shelf = ShelfView.all,
   });
 
   final String query;
@@ -67,6 +77,9 @@ class CoffeeFilter {
   /// Flips the natural direction of [sort] (e.g. oldest first, Z → A).
   final bool sortReversed;
 
+  /// The library screen starts on [ShelfView.onShelf].
+  final ShelfView shelf;
+
   /// Number of active filters (excluding text query and sort).
   int get activeCount => [
         countries.isNotEmpty,
@@ -90,7 +103,7 @@ class CoffeeFilter {
       ].where((e) => e).length;
 
   CoffeeFilter clearFilters() =>
-      CoffeeFilter(query: query, sort: sort, sortReversed: sortReversed);
+      CoffeeFilter(query: query, sort: sort, sortReversed: sortReversed, shelf: shelf);
 
   static const _keep = Object();
 
@@ -116,6 +129,7 @@ class CoffeeFilter {
     bool? wouldBuyAgainOnly,
     SortOption? sort,
     bool? sortReversed,
+    ShelfView? shelf,
   }) =>
       CoffeeFilter(
         query: query ?? this.query,
@@ -145,5 +159,6 @@ class CoffeeFilter {
         wouldBuyAgainOnly: wouldBuyAgainOnly ?? this.wouldBuyAgainOnly,
         sort: sort ?? this.sort,
         sortReversed: sortReversed ?? this.sortReversed,
+        shelf: shelf ?? this.shelf,
       );
 }

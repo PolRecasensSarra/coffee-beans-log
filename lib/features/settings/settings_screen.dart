@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers.dart';
+import '../../data/freshness_notifications.dart';
 import '../common/widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -121,6 +122,31 @@ class SettingsScreen extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/equipment'),
             ),
+          ),
+          const SectionLabel('Freshness'),
+          Card(
+            child: Column(children: [
+                SwitchListTile(
+                  title: const Text('Freshness reminders'),
+                  subtitle: Text(FreshnessNotifications.supported
+                      ? 'At most two per bag: when it is ready to brew and when it has '
+                          'about a week left at its best.'
+                      : 'Available on Android.'),
+                  value: s.freshnessNotifications,
+                  onChanged: !FreshnessNotifications.supported
+                      ? null
+                      : (v) async {
+                          if (v && !await FreshnessNotifications.requestPermission()) {
+                            if (context.mounted) {
+                              showSnack(context,
+                                  'Notifications are blocked. Allow them in Android settings.');
+                            }
+                            return;
+                          }
+                          await notifier.setFreshnessNotifications(v);
+                        },
+                ),
+            ]),
           ),
           const SectionLabel('Purchases'),
           ListTile(

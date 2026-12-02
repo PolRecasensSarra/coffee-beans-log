@@ -10,6 +10,7 @@ import 'core/router.dart';
 import 'core/theme.dart';
 import 'data/coffee_repository.dart';
 import 'data/db/app_database.dart';
+import 'data/freshness_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,9 +19,14 @@ Future<void> main() async {
   final db = await AppDatabase.open(databaseFactory, dbPath,
       legacyGrindMax: prefs.getInt(SettingsNotifier.legacyGrindMaxKey) ?? 13);
 
+  await FreshnessNotifications.init();
+  final repo = CoffeeRepository(db);
+  FreshnessNotifications.reschedule(repo,
+      enabled: prefs.getBool(SettingsNotifier.freshnessNotificationsKey) ?? false);
+
   runApp(ProviderScope(
     overrides: [
-      repositoryProvider.overrideWithValue(CoffeeRepository(db)),
+      repositoryProvider.overrideWithValue(repo),
       sharedPrefsProvider.overrideWithValue(prefs),
     ],
     child: const RemembrewApp(),
@@ -33,6 +39,16 @@ class RemembrewApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
+    // Keep freshness reminders in sync with the library and settings.
+    void reschedule() {
+      final s = ref.read(settingsProvider);
+      FreshnessNotifications.reschedule(ref.read(repositoryProvider),
+          enabled: s.freshnessNotifications);
+    }
+
+    ref.listen(dataRevisionProvider, (_, _) => reschedule());
+    ref.listen(settingsProvider.select((s) => s.freshnessNotifications),
+        (_, _) => reschedule());
     return MaterialApp.router(
       title: 'Remembrew',
       debugShowCheckedModeBanner: false,

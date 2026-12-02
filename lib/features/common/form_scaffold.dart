@@ -15,6 +15,7 @@ class FormScaffold extends StatelessWidget {
     required this.isDirty,
     this.saving = false,
     this.saveLabel = 'Save',
+    this.actions = const [],
   });
 
   final String title;
@@ -25,6 +26,9 @@ class FormScaffold extends StatelessWidget {
 
   /// 'Save' persists; 'Done' for sub-forms whose parent saves later.
   final String saveLabel;
+
+  /// Extra app-bar buttons shown before Save.
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,7 @@ class FormScaffold extends StatelessWidget {
           ),
           title: Text(title),
           actions: [
+            ...actions,
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: FilledButton(

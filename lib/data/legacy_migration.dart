@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/enums.dart';
@@ -26,6 +28,16 @@ Map<String, Object?>? legacyBrewToRecipeRow(
     notes: row['notes'] as String?,
     rating: (row['rating'] as num?)?.toDouble(),
   ).toRow();
+}
+
+/// v2 → v3: give existing equipment the standard per-drink defaults.
+Future<void> fillStandardDefaults(DatabaseExecutor db) async {
+  for (final row in await db.query('equipment')) {
+    final e = Equipment.fromRow(row);
+    if (e.drinkDefaults.isNotEmpty) continue;
+    await db.update('equipment', {'defaults_json': jsonEncode(standardDefaultsFor(e))},
+        where: 'id = ?', whereArgs: [e.id]);
+  }
 }
 
 /// v1 → v2 database upgrade: creates the "Magnifica Start" equipment and

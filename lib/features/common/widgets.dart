@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../domain/countries.dart';
 import '../../domain/enums.dart';
 import '../../domain/flavor_wheel.dart';
+import '../../domain/freshness.dart';
 import '../../domain/models.dart';
 
 /// Bag photo, or a roast-coloured placeholder.
@@ -239,6 +240,35 @@ class RatingInput extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// Coloured dot + one-line freshness summary ("At its best · day 12").
+class FreshnessBadge extends StatelessWidget {
+  const FreshnessBadge({super.key, required this.freshness, this.style});
+  final Freshness freshness;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = freshness.stage.color;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          freshness.summary,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: (style ?? Theme.of(context).textTheme.labelMedium)
+              ?.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ]);
   }
 }
 

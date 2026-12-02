@@ -39,6 +39,7 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
         p.date.millisecondsSinceEpoch,
         p.roastDate?.millisecondsSinceEpoch,
         p.openedDate?.millisecondsSinceEpoch,
+        p.finishedDate?.millisecondsSinceEpoch,
         _price.text, _weight.text, _shop.text, _notes.text,
       ]);
 
@@ -96,21 +97,26 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
 
     Widget dateTile(String label, DateTime? value, ValueChanged<DateTime?> set,
             {bool clearable = true}) =>
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event),
-          title: Text(label),
-          subtitle: Text(value == null ? 'Not set' : df.format(value)),
+        Labeled(
+          label: label,
           trailing: clearable && value != null
-              ? IconButton(
-                  tooltip: 'Clear date',
-                  icon: const Icon(Icons.clear),
-                  onPressed: () => setState(() => set(null)))
+              ? InkWell(
+                  onTap: () => setState(() => set(null)),
+                  child: Text('Clear',
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelLarge
+                          ?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                )
               : null,
-          onTap: () async {
-            final d = await _pick(value);
-            if (d != null) setState(() => set(d));
-          },
+          child: PickerField(
+            value: value == null ? null : df.format(value),
+            placeholder: 'Not set',
+            onTap: () async {
+              final d = await _pick(value);
+              if (d != null) setState(() => set(d));
+            },
+          ),
         );
 
     return FormScaffold(
@@ -120,34 +126,41 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         children: [
+          dateTile('Roast date', p.roastDate, (d) => p.roastDate = d),
           dateTile('Purchase date', p.date, (d) => p.date = d ?? p.date, clearable: false),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: TextField(
-                  controller: _price,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: 'Price', suffixText: p.currency),
+                child: Labeled(
+                  label: 'Price',
+                  child: TextField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(suffixText: p.currency),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: TextField(
-                  controller: _weight,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Weight', suffixText: 'g'),
+                child: Labeled(
+                  label: 'Weight',
+                  child: TextField(
+                    controller: _weight,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(suffixText: 'g'),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          SuggestField(controller: _shop, suggestions: shops, label: 'Shop / where'),
-          dateTile('Roast date', p.roastDate, (d) => p.roastDate = d),
-          dateTile('Opened on', p.openedDate, (d) => p.openedDate = d),
-          TextField(
-            controller: _notes,
-            decoration: const InputDecoration(labelText: 'Notes'),
+          Labeled(
+            label: 'Shop',
+            child: SuggestField(controller: _shop, suggestions: shops, label: ''),
           ),
+          dateTile('Opened on', p.openedDate, (d) => p.openedDate = d),
+          dateTile('Finished on', p.finishedDate, (d) => p.finishedDate = d),
+          Labeled(label: 'Notes', child: TextField(controller: _notes)),
           if (widget.existing != null) DeleteButton(label: 'Delete purchase', onPressed: _delete),
         ],
       ),

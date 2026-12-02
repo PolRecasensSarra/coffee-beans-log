@@ -7,7 +7,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../common/form_scaffold.dart';
+import '../common/param_values_editor.dart';
 import '../common/widgets.dart';
+import '../edit/form_widgets.dart';
 
 /// Create or edit a machine/brewer: name, grinder, drinks and settings.
 class EquipmentEditScreen extends ConsumerStatefulWidget {
@@ -68,6 +70,16 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
       ..name = _name.text.trim()
       ..grinder = _grinder.text.trim().isEmpty ? null : _grinder.text.trim()
       ..notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
+    // Keep defaults only for drinks and settings that still exist.
+    final keys = {for (final p in e.params) p.key};
+    e.drinkDefaults = {
+      for (final d in e.drinks)
+        if (e.drinkDefaults[d] != null)
+          d: {
+            for (final v in e.drinkDefaults[d]!.entries)
+              if (keys.contains(v.key)) v.key: v.value,
+          },
+    }..removeWhere((_, v) => v.isEmpty);
     await ref.read(repositoryProvider).saveEquipment(e);
     if (mounted) context.pop();
   }
@@ -93,6 +105,37 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
     if (ok != true) return;
     await repo.deleteEquipment(_e!.id!);
     if (mounted) context.pop();
+  }
+
+  Future<void> _editDefaults(String drink) async {
+    final e = _e!;
+    final result = await pushFormPage<Map<String, Object?>>(
+      context,
+      (_) => DrinkDefaultsEditor(
+        equipmentName: _name.text.trim().isEmpty ? e.type.label : _name.text.trim(),
+        drink: drink,
+        params: e.params,
+        values: e.defaultsFor(drink),
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      if (result.isEmpty) {
+        e.drinkDefaults.remove(drink);
+      } else {
+        e.drinkDefaults[drink] = result;
+      }
+    });
+  }
+
+  String _defaultsSummary(Equipment e, String drink) {
+    final d = e.drinkDefaults[drink];
+    if (d == null || d.isEmpty) return 'No default values · tap to set';
+    return [
+      for (final p in e.params)
+        if (d[p.key] != null)
+          p.kind == ParamKind.number ? p.format(d[p.key]) : '${p.label} ${p.format(d[p.key])}',
+    ].join(' · ');
   }
 
   Future<void> _addDrink() async {
@@ -204,20 +247,18 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
               Expanded(child: Text(e.type.label, style: t.titleMedium)),
             ]),
             const SizedBox(height: 16),
+            const FieldTitle('Name *'),
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                  labelText: 'Name *', hintText: 'e.g. Magnifica Start, V60, Gaggia Classic'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
             if (e.type.usesExternalGrinder) ...[
               const SizedBox(height: 12),
+              const FieldTitle('Grinder used'),
               TextField(
                 controller: _grinder,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                    labelText: 'Grinder used', hintText: 'e.g. Comandante C40, Niche Zero'),
               ),
             ],
 
@@ -229,14 +270,34 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
                 )),
             if (e.drinks.isEmpty)
               Text('Add the drinks you make with it.', style: t.bodyMedium)
-            else
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                for (final d in e.drinks)
-                  InputChip(
-                    label: Text(d),
-                    onDeleted: () => setState(() => e.drinks.remove(d)),
+            else ...[
+              Text(
+                'Tap a drink to set its default values. New recipes start with them; '
+                'you only adjust what changes for each coffee.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              for (final d in e.drinks)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.only(left: 16, right: 4),
+                      title: Text(d),
+                      subtitle: Text(_defaultsSummary(e, d)),
+                      onTap: () => _editDefaults(d),
+                      trailing: IconButton(
+                        tooltip: 'Remove drink',
+                        icon: const Icon(Icons.remove_circle_outline, size: 20),
+                        onPressed: () => setState(() {
+                          e.drinks.remove(d);
+                          e.drinkDefaults.remove(d);
+                        }),
+                      ),
+                    ),
                   ),
-              ]),
+                ),
+            ],
 
             SectionLabel('Settings',
                 trailing: TextButton.icon(
@@ -277,7 +338,6 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
             TextField(
               controller: _notes,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Notes (optional)'),
             ),
             if (!_isNew) DeleteButton(label: 'Delete equipment', onPressed: _delete),
           ],
@@ -398,17 +458,16 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
           children: [
+            const FieldTitle('Name'),
             TextField(
               controller: _label,
               autofocus: widget.param == null,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                  labelText: 'Name', hintText: 'e.g. Dose, Temperature, Pre-infusion'),
             ),
             gap,
+            const FieldTitle('Type of value'),
             DropdownButtonFormField<ParamKind>(
               initialValue: p.kind,
-              decoration: const InputDecoration(labelText: 'Type of value'),
               items: [
                 for (final k in ParamKind.values) DropdownMenuItem(value: k, child: Text(k.label)),
               ],
@@ -416,21 +475,20 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
             ),
             gap,
             switch (p.kind) {
-              ParamKind.level => TextField(
-                  controller: _max,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                      labelText: 'Number of levels', hintText: 'e.g. 3 (shown as 1/3, 2/3, 3/3)'),
+              ParamKind.level => Labeled(
+                  label: 'Number of levels',
+                  child: TextField(controller: _max, keyboardType: TextInputType.number),
                 ),
               ParamKind.grind => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                  const FieldTitle('Grind range'),
                   Row(children: [
                   Expanded(
                     child: TextField(
                       controller: _min,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Finest'),
+                      decoration: const InputDecoration(prefixText: 'Finest  '),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -438,7 +496,7 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
                     child: TextField(
                       controller: _max,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Coarsest'),
+                      decoration: const InputDecoration(prefixText: 'Coarsest  '),
                     ),
                   ),
                 ]),
@@ -456,16 +514,13 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
                     onSelectionChanged: (v) => setState(() => _step = v.first),
                   ),
                 ]),
-              ParamKind.number => TextField(
-                  controller: _unit,
-                  decoration:
-                      const InputDecoration(labelText: 'Unit', hintText: 'g, ml, °C, s…'),
+              ParamKind.number => Labeled(
+                  label: 'Unit (g, ml, °C, s…)',
+                  child: TextField(controller: _unit),
                 ),
-              ParamKind.choice => TextField(
-                  controller: _options,
-                  decoration: const InputDecoration(
-                      labelText: 'Options, separated by commas',
-                      hintText: 'e.g. Whole milk, Oat, Soy'),
+              ParamKind.choice => Labeled(
+                  label: 'Options, separated by commas',
+                  child: TextField(controller: _options),
                 ),
               ParamKind.text => const SizedBox.shrink(),
             },
@@ -479,6 +534,65 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
+      ),
+    );
+  }
+}
+
+/// Default setting values for one drink of an equipment (full-screen form).
+/// Pops with the new values (empty map = no defaults).
+class DrinkDefaultsEditor extends StatefulWidget {
+  const DrinkDefaultsEditor({
+    super.key,
+    required this.equipmentName,
+    required this.drink,
+    required this.params,
+    required this.values,
+  });
+  final String equipmentName;
+  final String drink;
+  final List<EquipmentParam> params;
+  final Map<String, Object?> values;
+
+  @override
+  State<DrinkDefaultsEditor> createState() => _DrinkDefaultsEditorState();
+}
+
+class _DrinkDefaultsEditorState extends State<DrinkDefaultsEditor> {
+  late final Map<String, Object?> _values = Map.of(widget.values);
+  late final String _initial = jsonEncode(_values);
+  bool _valid = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return FormScaffold(
+      title: '${widget.drink} defaults',
+      saveLabel: 'Done',
+      onSave: () {
+        if (!_valid) return;
+        Navigator.pop(context, _values);
+      },
+      isDirty: () => jsonEncode(_values) != _initial,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        children: [
+          Text(
+            'Starting values for a new ${widget.drink.toLowerCase()} recipe on '
+            '${widget.equipmentName}. Leave a setting empty if it depends on the coffee '
+            '(the grind usually does).',
+            style: t.bodyMedium,
+          ),
+          const SizedBox(height: 16),
+          if (widget.params.isEmpty)
+            Text('This equipment has no settings yet.', style: t.bodyMedium)
+          else
+            ParamValuesEditor(
+              params: widget.params,
+              values: _values,
+              onChanged: (valid) => setState(() => _valid = valid),
+            ),
+        ],
       ),
     );
   }

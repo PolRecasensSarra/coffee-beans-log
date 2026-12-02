@@ -9,6 +9,7 @@ import 'package:remembrew/domain/coffee_filter.dart';
 import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/flavor_wheel.dart';
+import 'package:remembrew/domain/freshness.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -203,6 +204,28 @@ void main() {
     expect(s.totalKg, 0.5);
     expect(s.byCountry.keys, containsAll(['KE', 'BR', 'CO', 'ET']));
     expect(s.topRated.first.name, 'Kieni AA');
+  });
+
+  test('finished bags leave "On my shelf"; a new bag brings the coffee back', () async {
+    final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
+    final bag = Purchase(coffeeId: id, date: DateTime(2026, 10, 1), roastDate: DateTime(2026, 9, 28));
+    await repo.savePurchase(bag);
+    const shelf = CoffeeFilter(shelf: ShelfView.onShelf);
+    expect(_names(await repo.search(shelf)), contains('Kieni AA'));
+
+    await repo.savePurchase(bag..finishedDate = DateTime(2026, 10, 20));
+    expect(_names(await repo.search(shelf)), isNot(contains('Kieni AA')));
+    expect(_names(await repo.search(const CoffeeFilter())), contains('Kieni AA'));
+    // Coffees with no purchase logged count as on the shelf.
+    expect(_names(await repo.search(shelf)), contains('House Blend'));
+
+    final item = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
+    expect(item.lastFinishedDate, DateTime(2026, 10, 20));
+    expect(Freshness.of(item.coffee,
+        roastDate: item.lastRoastDate, finishedDate: item.lastFinishedDate), isNull);
+
+    await repo.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 1)));
+    expect(_names(await repo.search(shelf)), contains('Kieni AA'));
   });
 
   test('spent only adds purchases in the selected currency', () async {
