@@ -18,7 +18,7 @@ class SettingsScreen extends ConsumerWidget {
       final file = await ref.read(backupServiceProvider).writeBackupFile(dir);
       await SharePlus.instance.share(ShareParams(
         files: [XFile(file.path, mimeType: 'application/json')],
-        subject: 'Coffee Beans Log backup',
+        subject: 'Remembrew backup',
       ));
     } catch (e) {
       if (context.mounted) showSnack(context, 'Export failed: $e');
@@ -186,11 +186,11 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),
-            title: const Text('Coffee Beans Log'),
+            title: const Text('Remembrew'),
             subtitle: Text(
                 'Product data from Open Food Facts (openfoodfacts.org, ODbL). '
                 'Specialty data by coffeeDB (coffeedb.pro).'),
-            onTap: () => showLicensePage(context: context, applicationName: 'Coffee Beans Log'),
+            onTap: () => showLicensePage(context: context, applicationName: 'Remembrew'),
           ),
         ],
       ),

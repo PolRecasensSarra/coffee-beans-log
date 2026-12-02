@@ -13,7 +13,10 @@ class BackupService {
 
   final CoffeeRepository repo;
 
-  static const format = 'coffee-beans-log-backup';
+  static const format = 'remembrew-backup';
+
+  /// Format id used before the app was renamed; still accepted on import.
+  static const legacyFormat = 'coffee-beans-log-backup';
   static const version = 1;
 
   /// Builds the backup document. When [includePhotos] is true, photo files
@@ -48,7 +51,7 @@ class BackupService {
   Future<File> writeBackupFile(Directory dir) async {
     final data = await buildBackup();
     final stamp = DateTime.now().toIso8601String().split('T').first;
-    final file = File(p.join(dir.path, 'coffee-beans-log-$stamp.json'));
+    final file = File(p.join(dir.path, 'remembrew-$stamp.json'));
     await file.writeAsString(const JsonEncoder.withIndent(' ').convert(data));
     return file;
   }
@@ -61,8 +64,8 @@ class BackupService {
     } catch (_) {
       throw const FormatException('The file is not valid JSON.');
     }
-    if (decoded is! Map || decoded['format'] != format) {
-      throw const FormatException('This is not a Coffee Beans Log backup.');
+    if (decoded is! Map || !{format, legacyFormat}.contains(decoded['format'])) {
+      throw const FormatException('This is not a Remembrew backup.');
     }
     List<Map<String, Object?>> table(String key) => [
           for (final r in (decoded as Map)[key] as List? ?? const [])

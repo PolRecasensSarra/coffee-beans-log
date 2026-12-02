@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:coffee_beans_log/data/backup_service.dart';
-import 'package:coffee_beans_log/data/coffee_repository.dart';
-import 'package:coffee_beans_log/data/db/app_database.dart';
-import 'package:coffee_beans_log/domain/coffee_filter.dart';
-import 'package:coffee_beans_log/domain/enums.dart';
-import 'package:coffee_beans_log/domain/flavor_wheel.dart';
-import 'package:coffee_beans_log/domain/models.dart';
+import 'package:remembrew/data/backup_service.dart';
+import 'package:remembrew/data/coffee_repository.dart';
+import 'package:remembrew/data/db/app_database.dart';
+import 'package:remembrew/domain/coffee_filter.dart';
+import 'package:remembrew/domain/enums.dart';
+import 'package:remembrew/domain/flavor_wheel.dart';
+import 'package:remembrew/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 

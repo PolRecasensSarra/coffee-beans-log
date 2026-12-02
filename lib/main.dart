@@ -21,18 +21,18 @@ Future<void> main() async {
       repositoryProvider.overrideWithValue(CoffeeRepository(db)),
       sharedPrefsProvider.overrideWithValue(prefs),
     ],
-    child: const CoffeeBeansLogApp(),
+    child: const RemembrewApp(),
   ));
 }
 
-class CoffeeBeansLogApp extends ConsumerWidget {
-  const CoffeeBeansLogApp({super.key});
+class RemembrewApp extends ConsumerWidget {
+  const RemembrewApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
     return MaterialApp.router(
-      title: 'Coffee Beans Log',
+      title: 'Remembrew',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
