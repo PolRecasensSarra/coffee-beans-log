@@ -37,6 +37,7 @@ class CoffeeFilter {
     this.favoritesOnly = false,
     this.wouldBuyAgainOnly = false,
     this.sort = SortOption.recent,
+    this.sortReversed = false,
   });
 
   final String query;
@@ -59,6 +60,9 @@ class CoffeeFilter {
   final bool wouldBuyAgainOnly;
   final SortOption sort;
 
+  /// Flips the natural direction of [sort] (e.g. oldest first, Z → A).
+  final bool sortReversed;
+
   /// Number of active filters (excluding text query and sort).
   int get activeCount => [
         countries.isNotEmpty,
@@ -80,7 +84,8 @@ class CoffeeFilter {
         wouldBuyAgainOnly,
       ].where((e) => e).length;
 
-  CoffeeFilter clearFilters() => CoffeeFilter(query: query, sort: sort);
+  CoffeeFilter clearFilters() =>
+      CoffeeFilter(query: query, sort: sort, sortReversed: sortReversed);
 
   static const _keep = Object();
 
@@ -104,6 +109,7 @@ class CoffeeFilter {
     bool? favoritesOnly,
     bool? wouldBuyAgainOnly,
     SortOption? sort,
+    bool? sortReversed,
   }) =>
       CoffeeFilter(
         query: query ?? this.query,
@@ -131,5 +137,6 @@ class CoffeeFilter {
         favoritesOnly: favoritesOnly ?? this.favoritesOnly,
         wouldBuyAgainOnly: wouldBuyAgainOnly ?? this.wouldBuyAgainOnly,
         sort: sort ?? this.sort,
+        sortReversed: sortReversed ?? this.sortReversed,
       );
 }

@@ -125,6 +125,20 @@ void main() {
     expect(r.map((e) => e.coffee.name).toList(), ['Kieni AA', 'House Blend', 'Santos Espresso']);
   });
 
+  test('sort direction can be reversed, unscored coffees stay last', () async {
+    final az = await repo.search(const CoffeeFilter(sort: SortOption.name));
+    final za = await repo.search(
+        const CoffeeFilter(sort: SortOption.name, sortReversed: true));
+    expect(az.map((e) => e.coffee.name).toList(),
+        ['House Blend', 'Kieni AA', 'Santos Espresso']);
+    expect(za.map((e) => e.coffee.name).toList(),
+        ['Santos Espresso', 'Kieni AA', 'House Blend']);
+    final lowestSca = await repo.search(
+        const CoffeeFilter(sort: SortOption.scaScore, sortReversed: true));
+    expect(lowestSca.map((e) => e.coffee.name).toList(),
+        ['House Blend', 'Kieni AA', 'Santos Espresso']);
+  });
+
   test('one brew setting per drink, replaced on save', () async {
     final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
     await repo.saveBrew(BrewSetting(coffeeId: id, drinkType: DrinkType.espresso, grindLevel: 3));

@@ -204,6 +204,16 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     }
   }
 
+  Future<void> _addOrigin(Coffee c) async {
+    final code = await pickCountry(context);
+    if (code == null) return;
+    setState(() {
+      c.origins.add(Origin(countryCode: code));
+      _regions.add(TextEditingController());
+      if (c.origins.length > 1) c.composition = Composition.blend;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
@@ -332,27 +342,34 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
             gap,
             for (var i = 0; i < c.origins.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 12),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ActionChip(
-                      label: Text(
-                          '${countryByCode(c.origins[i].countryCode)?.flag ?? ''} ${countryName(c.origins[i].countryCode)}'),
-                      onPressed: () async {
-                        final code = await pickCountry(context);
-                        if (code != null) setState(() => c.origins[i].countryCode = code);
-                      },
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
-                        controller: _regions[i],
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                            labelText: 'Region(s)', isDense: true),
+                      child: Column(
+                        children: [
+                          PickerField(
+                            label: c.origins.length > 1 ? 'Origin country ${i + 1}' : 'Origin country',
+                            value: '${countryByCode(c.origins[i].countryCode)?.flag ?? ''} '
+                                '${countryName(c.origins[i].countryCode)}',
+                            onTap: () async {
+                              final code = await pickCountry(context);
+                              if (code != null) setState(() => c.origins[i].countryCode = code);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _regions[i],
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                                labelText: 'Region(s)', hintText: 'e.g. Huila, Nyeri'),
+                          ),
+                        ],
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Remove origin',
                       icon: const Icon(Icons.remove_circle_outline),
                       onPressed: () => setState(() {
                         c.origins.removeAt(i);
@@ -362,22 +379,18 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                   ],
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () async {
-                  final code = await pickCountry(context);
-                  if (code == null) return;
-                  setState(() {
-                    c.origins.add(Origin(countryCode: code));
-                    _regions.add(TextEditingController());
-                    if (c.origins.length > 1) c.composition = Composition.blend;
-                  });
-                },
+            if (c.origins.isEmpty)
+              PickerField(
+                label: 'Origin country',
+                placeholder: 'Choose a country',
+                onTap: () => _addOrigin(c),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: () => _addOrigin(c),
                 icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(c.origins.isEmpty ? 'Add origin country' : 'Add another origin'),
+                label: const Text('Add another origin country'),
               ),
-            ),
             gap,
             Row(children: [
               Expanded(

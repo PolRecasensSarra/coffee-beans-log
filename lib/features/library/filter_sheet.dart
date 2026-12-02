@@ -71,41 +71,35 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
-  Widget _range(String title, NumRange<int> r, ValueChanged<NumRange<int>> onChanged,
-      {List<String> ends = const ['Low', 'High']}) {
-    final values = RangeValues((r.min ?? 1).toDouble(), (r.max ?? 5).toDouble());
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(title)),
-            Text(r.isOpen ? 'Any' : '${values.start.round()} – ${values.end.round()}',
-                style: Theme.of(context).textTheme.labelLarge),
-          ],
-        ),
-        RangeSlider(
-          values: values,
-          min: 1,
-          max: 5,
-          divisions: 4,
-          labels: RangeLabels('${values.start.round()}', '${values.end.round()}'),
-          onChanged: (v) {
-            final min = v.start.round(), max = v.end.round();
-            onChanged(NumRange<int>(min == 1 ? null : min, max == 5 ? null : max));
-          },
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(ends[0], style: Theme.of(context).textTheme.labelSmall),
-              Text(ends[1], style: Theme.of(context).textTheme.labelSmall),
-            ],
+  /// Levels shown for a 1–5 tasting scale: Low = 1–2, Medium = 3, High = 4–5.
+  static const _bands = [NumRange<int>(1, 2), NumRange<int>(3, 3), NumRange<int>(4, 5)];
+
+  Widget _level(String title, NumRange<int> r, ValueChanged<NumRange<int>> onChanged,
+      {List<String> names = const ['Low', 'Medium', 'High']}) {
+    final selected = _bands.indexOf(r); // -1 = Any (or a legacy custom range)
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: [
+                const ButtonSegment(value: -1, label: Text('Any')),
+                for (var i = 0; i < 3; i++)
+                  ButtonSegment(value: i, label: Text(names[i])),
+              ],
+              selected: {selected},
+              onSelectionChanged: (v) => onChanged(
+                  v.first == -1 ? const NumRange<int>() : _bands[v.first]),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -204,12 +198,18 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 const SectionLabel('Roast level'),
                 _chips(RoastLevel.values, f.roastLevels, (e) => e.label,
                     (s) => setState(() => f = f.copyWith(roastLevels: s))),
-                const SectionLabel('Profile'),
-                _range('Acidity', f.acidity,
+                const SectionLabel('My tasting profile'),
+                _level('Acidity', f.acidity,
                     (r) => setState(() => f = f.copyWith(acidity: r))),
-                _range('Body', f.body,
+                _level('Body', f.body,
                     (r) => setState(() => f = f.copyWith(body: r)),
-                    ends: const ['Light', 'Heavy']),
+                    names: const ['Light', 'Medium', 'Full']),
+                Text(
+                  'Uses the 1–5 scores from your own tasting: Low/Light = 1–2, '
+                  'Medium = 3, High/Full = 4–5. Coffees you have not scored are hidden '
+                  'while a level is selected.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 const SectionLabel('Flavour family'),
                 _chips(FlavorCategory.values, f.flavorCategories, (e) => e.label,
                     (s) => setState(() => f = f.copyWith(flavorCategories: s))),

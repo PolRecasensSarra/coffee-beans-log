@@ -123,12 +123,19 @@ SqlClause buildFilterClause(CoffeeFilter f) {
   return SqlClause(conds.isEmpty ? '1 = 1' : conds.join(' AND '), args);
 }
 
-String orderByFor(SortOption sort) => switch (sort) {
-      SortOption.recent => 'c.created_at DESC',
-      SortOption.rating => 'c.rating IS NULL, c.rating DESC, c.name COLLATE NOCASE',
-      SortOption.scaScore =>
-        'c.sca_score IS NULL, c.sca_score DESC, c.name COLLATE NOCASE',
-      SortOption.name => 'c.name COLLATE NOCASE ASC',
-      SortOption.lastPurchase =>
-        'last_purchase IS NULL, last_purchase DESC, c.created_at DESC',
-    };
+/// ORDER BY for a sort option. [reversed] flips the main direction; coffees
+/// without a value (no rating, no purchase…) always stay at the end.
+String orderByFor(SortOption sort, {bool reversed = false}) {
+  String dir(String natural) =>
+      reversed ? (natural == 'ASC' ? 'DESC' : 'ASC') : natural;
+  return switch (sort) {
+    SortOption.recent => 'c.created_at ${dir('DESC')}',
+    SortOption.rating =>
+      'c.rating IS NULL, c.rating ${dir('DESC')}, c.name COLLATE NOCASE',
+    SortOption.scaScore =>
+      'c.sca_score IS NULL, c.sca_score ${dir('DESC')}, c.name COLLATE NOCASE',
+    SortOption.name => 'c.name COLLATE NOCASE ${dir('ASC')}',
+    SortOption.lastPurchase =>
+      'last_purchase IS NULL, last_purchase ${dir('DESC')}, c.created_at DESC',
+  };
+}
