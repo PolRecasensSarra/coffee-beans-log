@@ -29,7 +29,7 @@ void main() {
       await tester.pump();
     }
 
-    expect(find.text('My coffees'), findsOneWidget);
+    expect(find.text('Remembrew', findRichText: true), findsOneWidget);
     expect(find.text('Your coffee shelf is empty'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));

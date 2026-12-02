@@ -62,7 +62,7 @@ class CoffeeRepository {
         (SELECT COUNT(*) FROM purchases p WHERE p.coffee_id = c.id) AS purchase_count
       FROM coffees c
       WHERE ${clause.where}
-      ORDER BY ${orderByFor(filter.sort)}
+      ORDER BY ${orderByFor(filter.sort, reversed: filter.sortReversed)}
     ''', clause.args);
     final origins = await _originsFor(rows.map((r) => r['id'] as int));
     return [

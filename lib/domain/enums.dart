@@ -85,14 +85,25 @@ enum DrinkType {
 }
 
 enum SortOption {
-  recent('Recently added'),
-  rating('My rating'),
-  scaScore('SCA score'),
-  name('Name'),
-  lastPurchase('Last purchase');
+  recent('Date added', 'Newest first', 'Oldest first'),
+  rating('My rating', 'Highest first', 'Lowest first'),
+  scaScore('SCA score', 'Highest first', 'Lowest first'),
+  name('Name', 'A → Z', 'Z → A'),
+  lastPurchase('Last purchase', 'Most recent first', 'Oldest first');
 
-  const SortOption(this.label);
+  const SortOption(this.label, this.naturalOrder, this.reversedOrder);
   final String label;
+
+  /// Default direction (e.g. newest first, highest score first, A → Z).
+  final String naturalOrder;
+
+  /// The opposite direction.
+  final String reversedOrder;
+
+  String directionLabel(bool reversed) => reversed ? reversedOrder : naturalOrder;
+
+  /// Short description such as "Date added · Newest first".
+  String describe(bool reversed) => '$label · ${directionLabel(reversed)}';
 }
 
 /// Machine limits for the De'Longhi Magnifica Start.

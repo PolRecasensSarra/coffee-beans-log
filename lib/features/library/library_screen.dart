@@ -54,20 +54,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           SliverAppBar(
             floating: true,
             snap: true,
-            title: const Text('My coffees'),
-            actions: [
-              PopupMenuButton<SortOption>(
-                tooltip: 'Sort',
-                icon: const Icon(Icons.sort),
-                initialValue: filter.sort,
-                onSelected: notifier.setSort,
-                itemBuilder: (_) => [
-                  for (final s in SortOption.values)
-                    CheckedPopupMenuItem(
-                        value: s, checked: s == filter.sort, child: Text(s.label)),
-                ],
-              ),
-            ],
+            title: const _Wordmark(),
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(116),
               child: Padding(
@@ -79,6 +66,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       hintText: 'Search name, roaster, country, notes…',
                       leading: const Icon(Icons.search),
                       elevation: const WidgetStatePropertyAll(0),
+                      shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12))),
                       onChanged: _onQueryChanged,
                       trailing: [
                         if (_search.text.isNotEmpty)
@@ -192,14 +181,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               }
               return [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
                   sliver: SliverToBoxAdapter(
-                    child: Text(
-                      '${items.length} ${items.length == 1 ? 'coffee' : 'coffees'} · ${filter.sort.label}',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(color: scheme.outline),
+                    child: Row(
+                      children: [
+                        Text(
+                          '${items.length} ${items.length == 1 ? 'coffee' : 'coffees'}',
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelLarge
+                              ?.copyWith(color: scheme.outline),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: () => showSortSheet(context),
+                          icon: const Icon(Icons.swap_vert, size: 20),
+                          label: Text(filter.sort.describe(filter.sortReversed)),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -227,6 +226,111 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// App name as the library header: "Remem" + "brew" in the accent colour.
+class _Wordmark extends StatelessWidget {
+  const _Wordmark();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
+          color: scheme.onSurface,
+        );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.coffee, color: scheme.primary, size: 26),
+        const SizedBox(width: 8),
+        Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: 'Remem'),
+            TextSpan(text: 'brew', style: TextStyle(color: scheme.primary)),
+          ]),
+          style: style,
+        ),
+      ],
+    );
+  }
+}
+
+/// Sort field + direction picker.
+void showSortSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => const _SortSheet(),
+  );
+}
+
+class _SortSheet extends ConsumerWidget {
+  const _SortSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final filter = ref.watch(filterProvider);
+    final notifier = ref.read(filterProvider.notifier);
+    final t = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Sort by', style: t.titleLarge),
+            const SizedBox(height: 8),
+            RadioGroup<SortOption>(
+              groupValue: filter.sort,
+              onChanged: (s) {
+                if (s != null) notifier.setSort(s);
+              },
+              child: Column(
+                children: [
+                  for (final s in SortOption.values)
+                    RadioListTile<SortOption>(
+                      contentPadding: EdgeInsets.zero,
+                      value: s,
+                      title: Text(s.label),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Order', style: t.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  icon: const Icon(Icons.arrow_downward),
+                  label: Text(filter.sort.naturalOrder),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: const Icon(Icons.arrow_upward),
+                  label: Text(filter.sort.reversedOrder),
+                ),
+              ],
+              selected: {filter.sortReversed},
+              onSelectionChanged: (v) =>
+                  notifier.setSort(filter.sort, reversed: v.first),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -312,3 +312,47 @@ class _SuggestFieldState extends State<SuggestField> {
     );
   }
 }
+
+/// Looks like a text field but opens a picker when tapped, so it is clear
+/// the value can be chosen and changed.
+class PickerField extends StatelessWidget {
+  const PickerField({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.value,
+    this.placeholder,
+  });
+  final String label;
+  final String? value;
+  final String? placeholder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final hasValue = value != null && value!.trim().isNotEmpty;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          suffixIcon: const Icon(Icons.arrow_drop_down),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Text(
+          hasValue ? value! : (placeholder ?? 'Choose'),
+          style: hasValue
+              ? t.bodyLarge
+              : t.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}

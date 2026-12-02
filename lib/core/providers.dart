@@ -128,7 +128,8 @@ class FilterNotifier extends Notifier<CoffeeFilter> {
 
   void update(CoffeeFilter f) => state = f;
   void setQuery(String q) => state = state.copyWith(query: q);
-  void setSort(SortOption s) => state = state.copyWith(sort: s);
+  void setSort(SortOption s, {bool reversed = false}) =>
+      state = state.copyWith(sort: s, sortReversed: reversed);
   void clear() => state = state.clearFilters();
 }
 
