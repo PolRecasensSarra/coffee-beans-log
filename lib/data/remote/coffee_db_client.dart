@@ -79,6 +79,10 @@ class CoffeeDbClient {
       .map((w) => w[0].toUpperCase() + w.substring(1))
       .join(' ');
 
+  /// "sl28" -> "SL28", "pink-bourbon" -> "Pink Bourbon".
+  static String _varietyFromId(String id) =>
+      RegExp(r'^[a-z]{1,3}\d+$').hasMatch(id) ? id.toUpperCase() : _titleCase(id);
+
   static LookupResult parseLot(Map<String, dynamic> lot) {
     final country = (lot['country_code'] as String?)?.toUpperCase();
     final region = [lot['region'], lot['subregion']]
@@ -115,7 +119,7 @@ class CoffeeDbClient {
         varieties: varietyName ??
             ((lot['variety_id'] as String?) == null
                 ? null
-                : _titleCase(lot['variety_id'] as String)),
+                : _varietyFromId(lot['variety_id'] as String)),
         producer: producer,
         harvest: harvestYear == null
             ? null
