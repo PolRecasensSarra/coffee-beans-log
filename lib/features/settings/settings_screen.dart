@@ -46,7 +46,7 @@ class SettingsScreen extends ConsumerWidget {
     try {
       final bytes = await picked.readAsBytes();
       final n = await ref.read(backupServiceProvider).restore(bytes, replace: replace);
-      if (context.mounted) showSnack(context, 'Imported $n coffees');
+      if (context.mounted) showSnack(context, 'Imported ${plural(n, 'coffee')}');
     } on FormatException catch (e) {
       if (context.mounted) showSnack(context, e.message);
     } catch (e) {

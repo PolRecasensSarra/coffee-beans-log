@@ -171,5 +171,6 @@ final allRecipesProvider = FutureProvider<List<RecipeListItem>>((ref) {
 
 final statsProvider = FutureProvider<LibraryStats>((ref) {
   ref.watch(dataRevisionProvider);
-  return ref.watch(repositoryProvider).stats();
+  final currency = ref.watch(settingsProvider.select((s) => s.currency));
+  return ref.watch(repositoryProvider).stats(currency: currency);
 });

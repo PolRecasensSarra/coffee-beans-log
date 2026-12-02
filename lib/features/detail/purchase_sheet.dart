@@ -102,7 +102,10 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           title: Text(label),
           subtitle: Text(value == null ? 'Not set' : df.format(value)),
           trailing: clearable && value != null
-              ? IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(() => set(null)))
+              ? IconButton(
+                  tooltip: 'Clear date',
+                  icon: const Icon(Icons.clear),
+                  onPressed: () => setState(() => set(null)))
               : null,
           onTap: () async {
             final d = await _pick(value);

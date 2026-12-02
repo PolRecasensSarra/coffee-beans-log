@@ -64,6 +64,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       result = await ref.read(openFoodFactsProvider).byBarcode(code);
     } on LookupException catch (e) {
       error = e.message;
+    } catch (_) {
+      // Anything unexpected (e.g. a Wi-Fi login page instead of JSON) must
+      // not leave the scanner stuck on "Looking up…".
+      error = 'Open Food Facts sent an unexpected answer. Check your connection and try again.';
     }
     if (!mounted) return;
 
@@ -83,7 +87,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
       if (!mounted) return;
       if (manual == true) {
         context.pushReplacement('/add',
-            extra: LookupResult(coffee: Coffee(barcode: code), source: LookupSource.library));
+            extra: LookupResult(coffee: Coffee(barcode: code), source: LookupSource.manual));
       } else {
         _resume();
       }

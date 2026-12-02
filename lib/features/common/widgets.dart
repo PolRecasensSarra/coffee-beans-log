@@ -171,49 +171,79 @@ class RatingStars extends StatelessWidget {
   }
 }
 
-/// Tappable 0–5 rating with half stars (tap twice on a star for half).
+/// 0–5 rating with half stars.
+///
+/// - Tap the left half of a star for a half (e.g. 3.5), the right half for a
+///   whole star (4). Each star is a 48 dp touch target.
+/// - A "Clear" button appears once a rating is set.
+/// - Screen readers get it as an adjustable control ("4.5 of 5 stars";
+///   swipe up/down to change by half a star).
 class RatingInput extends StatelessWidget {
   const RatingInput({super.key, required this.value, required this.onChanged, this.size = 32});
   final double? value;
   final ValueChanged<double?> onChanged;
   final double size;
 
+  static const _target = 48.0;
+
+  String _describe(double? v) =>
+      v == null ? 'Not rated' : '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)} of 5 stars';
+
   @override
   Widget build(BuildContext context) {
     final color = Colors.amber.shade700;
     final r = value ?? 0;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    final next = (r + 0.5).clamp(0.5, 5.0);
+    final prev = r - 0.5;
+    // Wrap: on narrow screens the value and "Clear" move below the stars
+    // instead of overflowing.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (var i = 1; i <= 5; i++)
-          InkResponse(
-            radius: size * 0.7,
-            onTap: () {
-              // full → half → full cycling on the same star
-              if (r == i) {
-                onChanged(i - 0.5);
-              } else if (r == i - 0.5 && i == 1) {
-                onChanged(null);
-              } else {
-                onChanged(i.toDouble());
-              }
-            },
-            child: Icon(
-              r >= i
-                  ? Icons.star_rounded
-                  : (r >= i - 0.5 ? Icons.star_half_rounded : Icons.star_outline_rounded),
-              size: size,
-              color: color,
-            ),
+        Semantics(
+          label: 'Rating',
+          value: _describe(value),
+          increasedValue: _describe(next),
+          decreasedValue: _describe(prev <= 0 ? null : prev),
+          onIncrease: () => onChanged(next),
+          onDecrease: () => onChanged(prev <= 0 ? null : prev),
+          child: ExcludeSemantics(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 1; i <= 5; i++)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) =>
+                      onChanged(d.localPosition.dx < _target / 2 ? i - 0.5 : i.toDouble()),
+                  child: SizedBox(
+                    width: _target,
+                    height: _target,
+                    child: Icon(
+                      r >= i
+                          ? Icons.star_rounded
+                          : (r >= i - 0.5 ? Icons.star_half_rounded : Icons.star_outline_rounded),
+                      size: size,
+                      color: color,
+                    ),
+                  ),
+                ),
+            ]),
           ),
+        ),
         if (value != null) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           Text(value!.toStringAsFixed(1), style: Theme.of(context).textTheme.titleMedium),
+          TextButton(
+            onPressed: () => onChanged(null),
+            child: const Text('Clear'),
+          ),
         ],
       ],
     );
   }
 }
+
+/// "1 coffee", "2 coffees". Pass [many] for irregular plurals.
+String plural(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
 
 /// Horizontal 1..max scale drawn as pills (acidity, body, …).
 class PillScale extends StatelessWidget {

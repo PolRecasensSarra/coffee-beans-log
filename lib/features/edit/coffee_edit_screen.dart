@@ -59,6 +59,11 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
 
   String? _originalPhoto;
 
+  /// Photos copied into app storage while this form is open. Any that do
+  /// not end up on the saved coffee are deleted.
+  final List<String> _sessionPhotos = [];
+  bool _saved = false;
+
   bool get _isNew => widget.coffeeId == null;
 
   @override
@@ -132,6 +137,11 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     ]) {
       c.dispose();
     }
+    if (!_saved) {
+      for (final p in _sessionPhotos) {
+        PhotoStorage.delete(p);
+      }
+    }
     super.dispose();
   }
 
@@ -173,7 +183,41 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
         .pickImage(source: source, maxWidth: 1600, imageQuality: 85);
     if (file == null) return;
     final stored = await PhotoStorage.importFile(file.path);
+    _sessionPhotos.add(stored);
+    if (!mounted) {
+      await PhotoStorage.delete(stored);
+      return;
+    }
     setState(() => _c!.photoPath = stored);
+  }
+
+  Future<void> _delete() async {
+    final c = _c!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Delete coffee?'),
+        content: Text('"${c.name}" will be permanently deleted with its purchases and '
+            'recipes. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final repo = ref.read(repositoryProvider);
+    final router = GoRouter.of(context);
+    final photo = _originalPhoto;
+    _saved = true; // nothing to clean up: the coffee is going away
+    // Leave the form and the coffee sheet first, so nothing flashes
+    // "Coffee not found" while the data disappears.
+    router.go('/');
+    await repo.deleteCoffee(c.id!);
+    await PhotoStorage.delete(photo);
+    for (final p in _sessionPhotos) {
+      await PhotoStorage.delete(p);
+    }
   }
 
   Future<void> _save() async {
@@ -210,8 +254,12 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     }
 
     final id = await repo.saveCoffee(c);
+    _saved = true;
     if (!_isNew && _originalPhoto != null && _originalPhoto != c.photoPath) {
       await PhotoStorage.delete(_originalPhoto);
+    }
+    for (final p in _sessionPhotos) {
+      if (p != c.photoPath) await PhotoStorage.delete(p);
     }
     if (_isNew && _logPurchase) {
       await repo.savePurchase(Purchase(
@@ -259,13 +307,15 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       saving: _saving,
       // A new coffee prefilled from a lookup counts as "changed": leaving
       // would lose the imported data.
-      isDirty: () => (_isNew && widget.prefill != null) || _snapshot() != _initial,
+      isDirty: () =>
+          (_isNew && widget.prefill != null && widget.prefill!.source != LookupSource.manual) ||
+          _snapshot() != _initial,
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
           children: [
-            if (widget.prefill != null)
+            if (widget.prefill != null && widget.prefill!.source != LookupSource.manual)
               Card(
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 child: ListTile(
@@ -344,7 +394,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Favorite'),
+              title: const Text('Favourite'),
               value: c.isFavorite,
               onChanged: (v) => setState(() => c.isFavorite = v),
             ),
@@ -688,6 +738,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               'After saving, add how you brew it (equipment, drink and settings) from the coffee sheet.',
               style: t.bodySmall,
             ),
+            if (!_isNew) DeleteButton(label: 'Delete coffee', onPressed: _delete),
           ],
         ),
       ),
