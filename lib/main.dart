@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -13,8 +14,9 @@ import 'data/db/app_database.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final dbPath = p.join(await getDatabasesPath(), AppDatabase.fileName);
-  final db = await AppDatabase.open(databaseFactory, dbPath);
   final prefs = await SharedPreferences.getInstance();
+  final db = await AppDatabase.open(databaseFactory, dbPath,
+      legacyGrindMax: prefs.getInt(SettingsNotifier.legacyGrindMaxKey) ?? 13);
 
   runApp(ProviderScope(
     overrides: [
@@ -37,6 +39,11 @@ class RemembrewApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
+      // Lets horizontal lists (quick filters, chips) be dragged with a mouse
+      // or trackpad too, not only with a finger.
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: PointerDeviceKind.values.toSet(),
+      ),
       routerConfig: appRouter,
     );
   }

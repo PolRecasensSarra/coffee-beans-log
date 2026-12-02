@@ -61,26 +61,32 @@ enum Composition {
   final String label;
 }
 
-/// What a coffee is recommended for (as roasters label it).
+/// What a coffee is recommended for, as specialty roasters label it.
+/// Describes the coffee itself, independent of the user's equipment.
 enum BrewTarget {
   espresso('Espresso'),
+  milk('Milk drinks'),
   filter('Filter'),
-  milk('With milk'),
+  frenchPress('French press'),
+  aeroPress('AeroPress'),
+  moka('Moka pot'),
+  coldBrew('Cold brew'),
   omni('Omni');
 
   const BrewTarget(this.label);
   final String label;
 }
 
-/// Drinks the De'Longhi Magnifica Start can make.
-enum DrinkType {
+/// Drinks of the original Magnifica-only model (schema v1). Only used to
+/// migrate old databases and backups into equipment recipes.
+enum LegacyDrink {
   espresso('Espresso'),
   coffeeWithMilk('Coffee with milk'),
   long('Long'),
   filterStyle('Filter style'),
   americano('Americano');
 
-  const DrinkType(this.label);
+  const LegacyDrink(this.label);
   final String label;
 }
 
@@ -104,11 +110,4 @@ enum SortOption {
 
   /// Short description such as "Date added · Newest first".
   String describe(bool reversed) => '$label · ${directionLabel(reversed)}';
-}
-
-/// Machine limits for the De'Longhi Magnifica Start.
-class MachineLimits {
-  static const int temperatureMax = 3;
-  static const int coffeeAmountMax = 3;
-  static const int defaultGrindMax = 13;
 }

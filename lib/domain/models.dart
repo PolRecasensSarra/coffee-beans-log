@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'enums.dart';
+import 'equipment.dart';
 
 List<String> _decodeList(Object? raw) {
   if (raw == null || raw is! String || raw.isEmpty) return [];
@@ -313,68 +314,34 @@ class Purchase {
       );
 }
 
-/// Machine settings of the De'Longhi Magnifica Start for one drink.
-class BrewSetting {
-  BrewSetting({
-    this.id,
-    required this.coffeeId,
-    required this.drinkType,
-    this.temperature = 2,
-    this.coffeeAmount = 2,
-    this.grindLevel = 5,
-    this.volumeMl,
-    this.notes,
-    this.rating,
-  });
-
-  int? id;
-  int coffeeId;
-  DrinkType drinkType;
-  int temperature;
-  int coffeeAmount;
-  int grindLevel;
-  int? volumeMl;
-  String? notes;
-  double? rating;
-
-  Map<String, Object?> toRow() => {
-        if (id != null) 'id': id,
-        'coffee_id': coffeeId,
-        'drink_type': drinkType.name,
-        'temperature': temperature,
-        'coffee_amount': coffeeAmount,
-        'grind_level': grindLevel,
-        'volume_ml': volumeMl,
-        'notes': notes,
-        'rating': rating,
-      };
-
-  factory BrewSetting.fromRow(Map<String, Object?> r) => BrewSetting(
-        id: _toInt(r['id']),
-        coffeeId: _toInt(r['coffee_id'])!,
-        drinkType: enumByName(
-            DrinkType.values, r['drink_type'] as String?, DrinkType.espresso),
-        temperature: _toInt(r['temperature']) ?? 2,
-        coffeeAmount: _toInt(r['coffee_amount']) ?? 2,
-        grindLevel: _toInt(r['grind_level']) ?? 5,
-        volumeMl: _toInt(r['volume_ml']),
-        notes: r['notes'] as String?,
-        rating: _toDouble(r['rating']),
-      );
-}
-
 /// A coffee with everything attached, used by the detail screen.
 class CoffeeDetail {
-  CoffeeDetail(this.coffee, this.purchases, this.brews);
+  CoffeeDetail(this.coffee, this.purchases, this.recipes, this.equipment);
   final Coffee coffee;
   final List<Purchase> purchases;
-  final Map<DrinkType, BrewSetting> brews;
+  final List<Recipe> recipes;
+
+  /// Equipment referenced by [recipes], by id.
+  final Map<int, Equipment> equipment;
+}
+
+/// A recipe with its coffee, for the Recipes tab.
+class RecipeListItem {
+  RecipeListItem(this.recipe, this.coffee);
+  final Recipe recipe;
+
+  /// Light coffee (no origins/tasting), enough for a list row.
+  final Coffee coffee;
 }
 
 /// A coffee as shown in the library list.
 class CoffeeListItem {
-  CoffeeListItem(this.coffee, this.lastPurchase, this.purchaseCount);
+  CoffeeListItem(this.coffee, this.lastPurchase, this.purchaseCount,
+      {this.favoriteRecipe});
   final Coffee coffee;
   final DateTime? lastPurchase;
   final int purchaseCount;
+
+  /// "Equipment · Drink" of the recipe marked as favourite, if any.
+  final String? favoriteRecipe;
 }

@@ -2,11 +2,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers.dart';
-import '../../domain/enums.dart';
 import '../common/widgets.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -86,6 +86,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
+    final equipmentCount = ref.watch(equipmentListProvider).value?.length;
     final notifier = ref.read(settingsProvider.notifier);
 
     return Scaffold(
@@ -106,32 +107,19 @@ class SettingsScreen extends ConsumerWidget {
             selected: {s.themeMode},
             onSelectionChanged: (v) => notifier.setThemeMode(v.first),
           ),
-          const SectionLabel("De'Longhi Magnifica Start"),
+          const SectionLabel('Brewing'),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    const Expanded(child: Text('Grinder positions')),
-                    Text('1 – ${s.grindMax}', style: Theme.of(context).textTheme.titleMedium),
-                  ]),
-                  Slider(
-                    value: s.grindMax.toDouble(),
-                    min: 5,
-                    max: 20,
-                    divisions: 15,
-                    label: '${s.grindMax}',
-                    onChanged: (v) => notifier.setGrindMax(v.round()),
-                  ),
-                  Text(
-                    'The Magnifica Start grinder dial has ${MachineLimits.defaultGrindMax} positions (1 = finest). '
-                    'Temperature and coffee amount use 3 levels.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+            child: ListTile(
+              leading: const Icon(Icons.coffee_maker_outlined),
+              title: const Text('My equipment'),
+              subtitle: Text(switch (equipmentCount) {
+                null => 'Machines and brewers you use',
+                0 => 'Add your machines and brewers',
+                1 => '1 machine or brewer',
+                final n => '$n machines and brewers',
+              }),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/equipment'),
             ),
           ),
           const SectionLabel('Purchases'),

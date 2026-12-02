@@ -17,7 +17,7 @@ class BackupService {
 
   /// Format id used before the app was renamed; still accepted on import.
   static const legacyFormat = 'coffee-beans-log-backup';
-  static const version = 1;
+  static const version = 2;
 
   /// Builds the backup document. When [includePhotos] is true, photo files
   /// are embedded so the backup can be restored on another phone.
@@ -44,7 +44,8 @@ class BackupService {
       'coffees': coffees,
       'coffee_origins': tables['coffee_origins'],
       'purchases': tables['purchases'],
-      'brew_settings': tables['brew_settings'],
+      'equipment': tables['equipment'],
+      'recipes': tables['recipes'],
     };
   }
 
@@ -84,6 +85,9 @@ class BackupService {
       'coffees': coffees,
       'coffee_origins': table('coffee_origins'),
       'purchases': table('purchases'),
+      'equipment': table('equipment'),
+      'recipes': table('recipes'),
+      // Present only in version 1 backups (Magnifica-only settings).
       'brew_settings': table('brew_settings'),
     }, replace: replace);
   }

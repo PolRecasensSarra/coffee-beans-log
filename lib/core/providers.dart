@@ -8,6 +8,7 @@ import '../data/remote/coffee_db_client.dart';
 import '../data/remote/open_food_facts_client.dart';
 import '../domain/coffee_filter.dart';
 import '../domain/enums.dart';
+import '../domain/equipment.dart';
 import '../domain/models.dart';
 
 /// Overridden in main() once the database is open.
@@ -30,24 +31,32 @@ final dataRevisionProvider = StreamProvider<int>(
 class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
-    this.grindMax = MachineLimits.defaultGrindMax,
     this.coffeeDbApiKey = '',
     this.currency = 'EUR',
   });
 
   final ThemeMode themeMode;
-  final int grindMax;
   final String coffeeDbApiKey;
   final String currency;
 
   bool get hasCoffeeDb => coffeeDbApiKey.trim().isNotEmpty;
+
+  AppSettings copyWith({ThemeMode? themeMode, String? coffeeDbApiKey, String? currency}) =>
+      AppSettings(
+        themeMode: themeMode ?? this.themeMode,
+        coffeeDbApiKey: coffeeDbApiKey ?? this.coffeeDbApiKey,
+        currency: currency ?? this.currency,
+      );
 }
 
 class SettingsNotifier extends Notifier<AppSettings> {
   static const _theme = 'themeMode';
-  static const _grind = 'grindMax';
   static const _key = 'coffeeDbApiKey';
   static const _currency = 'currency';
+
+  /// Grinder range of the v1 Magnifica-only settings; only read once when
+  /// the database is migrated to equipment.
+  static const legacyGrindMaxKey = 'grindMax';
 
   SharedPreferences get _prefs => ref.read(sharedPrefsProvider);
 
@@ -59,48 +68,24 @@ class SettingsNotifier extends Notifier<AppSettings> {
         (m) => m.name == p.getString(_theme),
         orElse: () => ThemeMode.system,
       ),
-      grindMax: p.getInt(_grind) ?? MachineLimits.defaultGrindMax,
       coffeeDbApiKey: p.getString(_key) ?? '',
       currency: p.getString(_currency) ?? 'EUR',
     );
   }
 
-  void _set(AppSettings s) => state = s;
-
   Future<void> setThemeMode(ThemeMode m) async {
     await _prefs.setString(_theme, m.name);
-    _set(AppSettings(
-        themeMode: m,
-        grindMax: state.grindMax,
-        coffeeDbApiKey: state.coffeeDbApiKey,
-        currency: state.currency));
-  }
-
-  Future<void> setGrindMax(int v) async {
-    await _prefs.setInt(_grind, v);
-    _set(AppSettings(
-        themeMode: state.themeMode,
-        grindMax: v,
-        coffeeDbApiKey: state.coffeeDbApiKey,
-        currency: state.currency));
+    state = state.copyWith(themeMode: m);
   }
 
   Future<void> setCoffeeDbApiKey(String v) async {
     await _prefs.setString(_key, v.trim());
-    _set(AppSettings(
-        themeMode: state.themeMode,
-        grindMax: state.grindMax,
-        coffeeDbApiKey: v.trim(),
-        currency: state.currency));
+    state = state.copyWith(coffeeDbApiKey: v.trim());
   }
 
   Future<void> setCurrency(String v) async {
     await _prefs.setString(_currency, v);
-    _set(AppSettings(
-        themeMode: state.themeMode,
-        grindMax: state.grindMax,
-        coffeeDbApiKey: state.coffeeDbApiKey,
-        currency: v));
+    state = state.copyWith(currency: v);
   }
 }
 
@@ -161,6 +146,27 @@ final usedCountriesProvider = FutureProvider<List<String>>((ref) {
 final shopsProvider = FutureProvider<List<String>>((ref) {
   ref.watch(dataRevisionProvider);
   return ref.watch(repositoryProvider).shops();
+});
+
+final equipmentListProvider = FutureProvider<List<Equipment>>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(repositoryProvider).listEquipment();
+});
+
+/// A recipe with its full coffee detail (other recipes, purchases…).
+final recipeDetailProvider =
+    FutureProvider.family<(Recipe, CoffeeDetail)?, int>((ref, id) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(repositoryProvider);
+  final recipe = await repo.getRecipe(id);
+  if (recipe == null) return null;
+  final detail = await repo.getDetail(recipe.coffeeId);
+  return detail == null ? null : (recipe, detail);
+});
+
+final allRecipesProvider = FutureProvider<List<RecipeListItem>>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(repositoryProvider).listAllRecipes();
 });
 
 final statsProvider = FutureProvider<LibraryStats>((ref) {

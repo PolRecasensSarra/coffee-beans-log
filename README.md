@@ -1,6 +1,6 @@
 # Remembrew ☕
 
-A personal Android app (Flutter) to keep a database of every coffee you buy — whole bean or ground — with a specialty-roaster style coffee sheet, your own tasting notes and the settings you use on a **De'Longhi Magnifica Start** for each drink.
+A personal Android app (Flutter) to keep a database of every coffee you buy — whole bean or ground — with a specialty-roaster style coffee sheet, your own tasting notes and how you brew it on each of your machines and brewers.
 
 ## Features
 
@@ -9,10 +9,11 @@ A personal Android app (Flutter) to keep a database of every coffee you buy — 
   - [Open Food Facts](https://world.openfoodfacts.org) (open data, ODbL, no key) for barcode and name lookup: name, brand, photo, weight, ground/whole bean, decaf, origin.
   - [coffeeDB](https://coffeedb.pro) (optional, free non-commercial API key) to search specialty coffee lots by name: roaster, country, region, process, variety, altitude, cupping score and tasting notes.
   - Scanning a barcode you already own opens that coffee or logs a new purchase.
-- **Coffee sheet** styled like specialty roasters: hero photo, roaster's tasting notes, roast scale, SCA badge, origin/region/altitude/process/variety/producer/harvest grid, "recommended for" (espresso, filter, milk, omni), sensory radar.
+- **Coffee sheet** styled like specialty roasters: hero photo, roaster's tasting notes, roast scale, SCA badge, origin/region/altitude/process/variety/producer/harvest grid, "recommended for" (espresso, milk drinks, filter, French press, AeroPress, moka pot, cold brew, omni), sensory radar.
 - **Specialty data**: specialty yes/no, SCA score, roast level, process, altitude range, origins (multi-country blends with regions), variety, producer, harvest, species and % arabica, single origin/blend, decaf.
 - **My tasting**: rating (half stars), acidity, body, sweetness, bitterness, aftertaste, aroma and flavour tags from the SCA flavour wheel (plus custom ones), free notes, "would buy again".
-- **De'Longhi Magnifica Start settings per drink** — Espresso, Coffee with milk, Long, Filter style, Americano: temperature (1–3), coffee amount (1–3), grind level (1–13 by default, configurable), volume, notes and rating. Copy the espresso settings as a starting point for other drinks.
+- **My equipment** — add any machine or brewer (super-automatic, espresso machine, pour-over, immersion, moka pot or your own) starting from a template, then customise its settings (levels, numbers with units, grind scale, text or option lists), drinks and grinder.
+- **How I brew it** — recipes per coffee: equipment + drink + the values of that equipment's settings, with notes, rating, variants (e.g. a second espresso recipe) and a favourite recipe shown in the library. Filter the library by "Brewed with".
 - **Purchase history**: date, price, weight, shop, roast date, opened date, price per kg.
 - **Search & filters**: free text (name, roaster, country, region, variety, notes, barcode) plus filters by country, specialty, roast level, acidity, body, flavour family, process, form, best for, SCA score, altitude, rating, decaf, single origin/blend, roaster, favourites and "would buy again". Sort by recent, rating, SCA score, name or last purchase.
 - **Stats**: coffees, specialty count, money spent, kg bought, average rating, origins, roast levels, processes, top rated.

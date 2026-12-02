@@ -60,6 +60,19 @@ class CoffeeCard extends StatelessWidget {
                         style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic),
                       ),
                     ],
+                    if (item.favoriteRecipe != null) ...[
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        Icon(Icons.bookmark, size: 14, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(item.favoriteRecipe!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.labelMedium?.copyWith(color: scheme.primary)),
+                        ),
+                      ]),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [
