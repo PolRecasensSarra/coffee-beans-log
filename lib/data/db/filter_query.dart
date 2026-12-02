@@ -1,0 +1,134 @@
+import '../../domain/coffee_filter.dart';
+import '../../domain/countries.dart';
+import '../../domain/enums.dart';
+
+/// SQL WHERE clause plus positional arguments.
+class SqlClause {
+  SqlClause(this.where, this.args);
+  final String where;
+  final List<Object?> args;
+}
+
+String _placeholders(int n) => List.filled(n, '?').join(', ');
+
+/// Translates a [CoffeeFilter] into SQL over the `coffees c` table.
+SqlClause buildFilterClause(CoffeeFilter f) {
+  final conds = <String>[];
+  final args = <Object?>[];
+
+  void inSet(String column, Iterable<String> values) {
+    if (values.isEmpty) return;
+    conds.add('$column IN (${_placeholders(values.length)})');
+    args.addAll(values);
+  }
+
+  final q = f.query.trim().toLowerCase();
+  if (q.isNotEmpty) {
+    final like = '%$q%';
+    final codes = countryCodesMatching(q);
+    final textCols = [
+      'c.name',
+      'c.roaster',
+      'c.varieties',
+      'c.producer',
+      'c.roaster_notes',
+      'c.flavor_tags',
+      'c.aroma_tags',
+      'c.flavor_notes',
+      'c.aroma_notes',
+      'c.personal_notes',
+    ];
+    final parts = <String>[
+      for (final col in textCols) "LOWER(IFNULL($col, '')) LIKE ?",
+      'c.barcode = ?',
+      'EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id AND '
+          "(LOWER(IFNULL(o.region, '')) LIKE ?"
+          '${codes.isEmpty ? '' : ' OR o.country_code IN (${_placeholders(codes.length)})'}))',
+    ];
+    args
+      ..addAll(List.filled(textCols.length, like))
+      ..add(f.query.trim())
+      ..add(like)
+      ..addAll(codes);
+    conds.add('(${parts.join(' OR ')})');
+  }
+
+  if (f.countries.isNotEmpty) {
+    conds.add('EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id '
+        'AND o.country_code IN (${_placeholders(f.countries.length)}))');
+    args.addAll(f.countries);
+  }
+  if (f.specialty != null) {
+    conds.add('c.is_specialty = ?');
+    args.add(f.specialty! ? 1 : 0);
+  }
+  inSet('c.roast_level', f.roastLevels.map((e) => e.name));
+  inSet('c.process', f.processes.map((e) => e.name));
+  inSet('c.form', f.forms.map((e) => e.name));
+  inSet('c.roaster', f.roasters);
+
+  void range(String col, NumRange<int> r) {
+    if (r.min != null) {
+      conds.add('$col >= ?');
+      args.add(r.min);
+    }
+    if (r.max != null) {
+      conds.add('$col <= ?');
+      args.add(r.max);
+    }
+  }
+
+  range('c.acidity', f.acidity);
+  range('c.body', f.body);
+
+  if (f.bestFor.isNotEmpty) {
+    // An "omni" roast is suitable for every method.
+    final targets = {...f.bestFor.map((e) => e.name), BrewTarget.omni.name};
+    conds.add('(${targets.map((_) => "(',' || IFNULL(c.best_for, '') || ',') LIKE ?").join(' OR ')})');
+    args.addAll(targets.map((t) => '%,$t,%'));
+  }
+  if (f.minSca != null) {
+    conds.add('c.sca_score >= ?');
+    args.add(f.minSca);
+  }
+  if (f.minAltitude != null) {
+    conds.add('COALESCE(c.altitude_max, c.altitude_min) >= ?');
+    args.add(f.minAltitude);
+  }
+  if (f.minRating != null) {
+    conds.add('c.rating >= ?');
+    args.add(f.minRating);
+  }
+  if (f.flavorCategories.isNotEmpty) {
+    final descriptors = [
+      for (final c in f.flavorCategories)
+        for (final d in c.descriptors) d.toLowerCase(),
+    ];
+    const tagsExpr = "LOWER(IFNULL(c.flavor_tags, '') || IFNULL(c.aroma_tags, '') "
+        "|| IFNULL(c.roaster_notes, ''))";
+    conds.add('(${descriptors.map((_) => '$tagsExpr LIKE ?').join(' OR ')})');
+    args.addAll(descriptors.map((d) => '%"$d"%'));
+  }
+  if (f.decaf != null) {
+    conds.add('c.is_decaf = ?');
+    args.add(f.decaf! ? 1 : 0);
+  }
+  if (f.composition != null) {
+    conds.add('c.composition = ?');
+    args.add(f.composition!.name);
+  }
+  if (f.favoritesOnly) conds.add('c.is_favorite = 1');
+  if (f.wouldBuyAgainOnly) conds.add('c.would_buy_again = 1');
+
+  return SqlClause(conds.isEmpty ? '1 = 1' : conds.join(' AND '), args);
+}
+
+String orderByFor(SortOption sort) => switch (sort) {
+      SortOption.recent => 'c.created_at DESC',
+      SortOption.rating => 'c.rating IS NULL, c.rating DESC, c.name COLLATE NOCASE',
+      SortOption.scaScore =>
+        'c.sca_score IS NULL, c.sca_score DESC, c.name COLLATE NOCASE',
+      SortOption.name => 'c.name COLLATE NOCASE ASC',
+      SortOption.lastPurchase =>
+        'last_purchase IS NULL, last_purchase DESC, c.created_at DESC',
+    };
