@@ -90,13 +90,23 @@ class RoastBar extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('LIGHT', style: Theme.of(context).textTheme.labelSmall),
-              Text(level?.label.toUpperCase() ?? 'NOT SET',
+              Text('LIGHT',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontWeight: level == RoastLevel.light ? FontWeight.bold : null)),
+              Text(
+                  (level == null
+                          ? 'NOT SET'
+                          : (level == RoastLevel.light || level == RoastLevel.dark)
+                              ? ''
+                              : level!.label)
+                      .toUpperCase(),
                   style: Theme.of(context)
                       .textTheme
                       .labelSmall
                       ?.copyWith(fontWeight: FontWeight.bold)),
-              Text('DARK', style: Theme.of(context).textTheme.labelSmall),
+              Text('DARK',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontWeight: level == RoastLevel.dark ? FontWeight.bold : null)),
             ],
           ),
         ],
@@ -113,7 +123,11 @@ class ScaBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = score.toStringAsFixed(score.truncateToDouble() == score ? 0 : 1);
+    // 86 → "86", 86.5 → "86.5", 86.25 → "86.25"
+    final text = score
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
     return Container(
       padding: EdgeInsets.symmetric(horizontal: large ? 12 : 8, vertical: large ? 6 : 3),
       decoration: BoxDecoration(

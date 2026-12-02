@@ -11,6 +11,7 @@ import '../common/widgets.dart';
 void showFilterSheet(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
