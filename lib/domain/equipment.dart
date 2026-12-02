@@ -115,9 +115,11 @@ class Equipment {
     this.notes,
     List<EquipmentParam>? params,
     List<String>? drinks,
+    Map<String, Map<String, Object?>>? drinkDefaults,
     this.position = 0,
   })  : params = params ?? [],
-        drinks = drinks ?? [];
+        drinks = drinks ?? [],
+        drinkDefaults = drinkDefaults ?? {};
 
   int? id;
   String name;
@@ -128,7 +130,14 @@ class Equipment {
   String? notes;
   List<EquipmentParam> params;
   List<String> drinks;
+
+  /// Default setting values per drink (drink name → param key → value).
+  /// New recipes start with them; the user can change them per equipment.
+  Map<String, Map<String, Object?>> drinkDefaults;
   int position;
+
+  Map<String, Object?> defaultsFor(String drink) =>
+      Map<String, Object?>.from(drinkDefaults[drink] ?? const {});
 
   EquipmentParam? param(String key) {
     for (final p in params) {
@@ -145,6 +154,7 @@ class Equipment {
         'notes': notes,
         'params_json': jsonEncode(params.map((p) => p.toJson()).toList()),
         'drinks_json': jsonEncode(drinks),
+        'defaults_json': jsonEncode(drinkDefaults),
         'position': position,
       };
 
@@ -162,8 +172,18 @@ class Equipment {
         drinks: ((jsonDecode(r['drinks_json'] as String? ?? '[]') as List))
             .map((e) => '$e')
             .toList(),
+        drinkDefaults: _decodeDefaults(r['defaults_json']),
         position: (r['position'] as num?)?.toInt() ?? 0,
       );
+
+  static Map<String, Map<String, Object?>> _decodeDefaults(Object? raw) {
+    if (raw is! String || raw.isEmpty) return {};
+    final m = jsonDecode(raw) as Map;
+    return {
+      for (final e in m.entries)
+        '${e.key}': Map<String, Object?>.from(e.value as Map),
+    };
+  }
 
   Equipment copy() => Equipment.fromRow(toRow());
 
@@ -175,6 +195,9 @@ class Equipment {
       type: type,
       params: [for (final p in t.params) p.copy()],
       drinks: [...t.drinks],
+      drinkDefaults: {
+        for (final e in t.defaults.entries) e.key: Map<String, Object?>.from(e.value),
+      },
     );
   }
 }
@@ -247,9 +270,12 @@ class Recipe {
 // ------------------------------------------------------------------ templates
 
 class EquipmentTemplate {
-  const EquipmentTemplate(this.params, this.drinks);
+  const EquipmentTemplate(this.params, this.drinks, [this.defaults = const {}]);
   final List<EquipmentParam> params;
   final List<String> drinks;
+
+  /// Standard starting values per drink (see [templateFor] for sources).
+  final Map<String, Map<String, Object?>> defaults;
 }
 
 EquipmentParam _level(String key, String label, int max) =>
@@ -259,20 +285,37 @@ EquipmentParam _number(String key, String label, String unit, {num step = 1}) =>
 EquipmentParam _grind(int min, int max) =>
     EquipmentParam(key: 'grind', label: 'Grind', kind: ParamKind.grind, min: min, max: max, step: 1);
 
+/// Templates with widely used starting values:
+/// - Espresso: 1:2 brew ratio (18 g → 36 g) in 25–30 s at ~93 °C;
+///   ristretto ~1:1.5, lungo ~1:3.
+/// - Pour-over: SCA "Golden Cup" ~55–60 g/L (15 g → 250 g), 93 °C,
+///   bloom ~45 s (≈3× the dose in water), ~3:00 total.
+/// - Immersion (French press): ~1:15, 4 min steep.
+/// - Super-automatic: De'Longhi presets of ~40 ml espresso and ~90 ml long.
+/// Grind is never prefilled: every grinder's scale is different.
 EquipmentTemplate templateFor(EquipmentType type) => switch (type) {
       EquipmentType.superAutomatic => EquipmentTemplate([
           _level('temperature', 'Temperature', 3),
           _level('strength', 'Coffee strength', 3),
           _grind(1, 13),
           _number('volume', 'Volume', 'ml'),
-        ], ['Espresso', 'Lungo', 'Americano', 'With milk']),
+        ], ['Espresso', 'Lungo', 'Americano', 'With milk'], {
+          'Espresso': {'temperature': 2, 'strength': 2, 'volume': 40},
+          'Lungo': {'temperature': 2, 'strength': 2, 'volume': 90},
+          'Americano': {'temperature': 2, 'strength': 2, 'volume': 150},
+          'With milk': {'temperature': 2, 'strength': 3, 'volume': 40},
+        }),
       EquipmentType.espressoMachine => EquipmentTemplate([
           _number('dose', 'Dose', 'g', step: 0.1),
           _number('yield', 'Yield', 'g', step: 0.1),
           _number('time', 'Time', 's'),
           _number('water_temp', 'Water temperature', '°C'),
           _grind(0, 40),
-        ], ['Espresso', 'Ristretto', 'Lungo']),
+        ], ['Espresso', 'Ristretto', 'Lungo'], {
+          'Espresso': {'dose': 18, 'yield': 36, 'time': 28, 'water_temp': 93},
+          'Ristretto': {'dose': 18, 'yield': 27, 'time': 22, 'water_temp': 93},
+          'Lungo': {'dose': 18, 'yield': 54, 'time': 35, 'water_temp': 93},
+        }),
       EquipmentType.pourOver => EquipmentTemplate([
           _number('dose', 'Dose', 'g', step: 0.1),
           _number('water', 'Water', 'g'),
@@ -280,21 +323,55 @@ EquipmentTemplate templateFor(EquipmentType type) => switch (type) {
           _grind(0, 40),
           _number('bloom', 'Bloom', 's'),
           _number('total_time', 'Total time', 's'),
-        ], ['Filter']),
+        ], ['Filter'], {
+          'Filter': {'dose': 15, 'water': 250, 'water_temp': 93, 'bloom': 45, 'total_time': 180},
+        }),
       EquipmentType.immersion => EquipmentTemplate([
           _number('dose', 'Dose', 'g', step: 0.1),
           _number('water', 'Water', 'g'),
           _number('water_temp', 'Water temperature', '°C'),
           _grind(0, 40),
           _number('steep_time', 'Steep time', 's'),
-        ], ['Regular', 'Concentrate']),
+        ], ['Regular', 'Concentrate'], {
+          'Regular': {'dose': 20, 'water': 300, 'water_temp': 94, 'steep_time': 240},
+          'Concentrate': {'dose': 18, 'water': 125, 'water_temp': 90, 'steep_time': 120},
+        }),
       EquipmentType.moka => EquipmentTemplate([
           _number('dose', 'Dose', 'g', step: 0.1),
           _grind(0, 40),
           _level('heat', 'Heat', 5),
-        ], ['Moka']),
+        ], ['Moka'], {
+          'Moka': {'dose': 15, 'heat': 3},
+        }),
       EquipmentType.other => const EquipmentTemplate([], []),
     };
+
+/// Defaults of the Magnifica Start preset (De'Longhi-style volumes).
+const Map<String, Map<String, Object?>> magnificaDefaults = {
+  'Espresso': {'temperature': 2, 'strength': 2, 'volume': 40},
+  'Coffee with milk': {'temperature': 2, 'strength': 3, 'volume': 40},
+  'Long': {'temperature': 2, 'strength': 2, 'volume': 90},
+  'Filter style': {'temperature': 2, 'strength': 2, 'volume': 120},
+  'Americano': {'temperature': 2, 'strength': 2, 'volume': 150},
+};
+
+/// Starting defaults for equipment that existed before defaults did: the
+/// Magnifica preset's or the type template's, only for drinks it has.
+Map<String, Map<String, Object?>> standardDefaultsFor(Equipment e) {
+  final source = (e.type == EquipmentType.superAutomatic &&
+          magnificaDefaults.keys.every(e.drinks.contains))
+      ? magnificaDefaults
+      : templateFor(e.type).defaults;
+  final keys = {for (final p in e.params) p.key};
+  return {
+    for (final d in e.drinks)
+      if (source[d] != null)
+        d: {
+          for (final v in source[d]!.entries)
+            if (keys.contains(v.key)) v.key: v.value,
+        },
+  };
+}
 
 /// The user's original machine, recreated when migrating old data.
 Equipment magnificaStartPreset({int grindMax = 13}) => Equipment(
@@ -307,6 +384,9 @@ Equipment magnificaStartPreset({int grindMax = 13}) => Equipment(
         _number('volume', 'Volume', 'ml'),
       ],
       drinks: ['Espresso', 'Coffee with milk', 'Long', 'Filter style', 'Americano'],
+      drinkDefaults: {
+        for (final e in magnificaDefaults.entries) e.key: Map<String, Object?>.from(e.value),
+      },
     );
 
 /// New stable key for a user-created parameter.

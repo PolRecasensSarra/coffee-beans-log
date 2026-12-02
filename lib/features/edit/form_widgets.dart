@@ -289,7 +289,6 @@ class _SuggestFieldState extends State<SuggestField> {
         controller: controller,
         focusNode: focus,
         textCapitalization: TextCapitalization.words,
-        decoration: InputDecoration(labelText: widget.label),
       ),
       optionsViewBuilder: (context, onSelected, options) => Align(
         alignment: Alignment.topLeft,
@@ -318,12 +317,10 @@ class _SuggestFieldState extends State<SuggestField> {
 class PickerField extends StatelessWidget {
   const PickerField({
     super.key,
-    required this.label,
     required this.onTap,
     this.value,
     this.placeholder,
   });
-  final String label;
   final String? value;
   final String? placeholder;
   final VoidCallback onTap;
@@ -338,8 +335,6 @@ class PickerField extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: label,
-          floatingLabelBehavior: FloatingLabelBehavior.always,
           suffixIcon: const Icon(Icons.arrow_drop_down),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -353,6 +348,170 @@ class PickerField extends StatelessWidget {
               : t.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
         ),
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------- form layout
+
+/// A clearly separated block of a form: card with an icon + title header.
+class FormSection extends StatelessWidget {
+  const FormSection({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        // A visible edge so each section clearly starts and ends.
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Icon(icon, size: 20, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(title,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700, color: scheme.primary)),
+              ]),
+              Divider(height: 24, color: scheme.outlineVariant),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small field title placed right above an input in simple forms.
+class FieldTitle extends StatelessWidget {
+  const FieldTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6, top: 2),
+      child: Text(text,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// Field name shown above its input (never inside the box).
+class Labeled extends StatelessWidget {
+  const Labeled({super.key, required this.label, required this.child, this.trailing});
+  final String label;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(label,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+            ),
+            ?trailing,
+          ]),
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of chips that scrolls sideways (keeps the chip look, takes
+/// one row instead of several). Single choice; tapping again clears it.
+class ChoiceRow<T> extends StatelessWidget {
+  const ChoiceRow({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onChanged,
+  });
+  final List<T> values;
+  final T? selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (final v in values)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(labelOf(v)),
+              selected: selected == v,
+              onSelected: (s) => onChanged(s ? v : null),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Same as [ChoiceRow] but several values can be selected.
+class MultiChoiceRow<T> extends StatelessWidget {
+  const MultiChoiceRow({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onToggle,
+  });
+  final List<T> values;
+  final Set<T> selected;
+  final String Function(T) labelOf;
+  final void Function(T value, bool selected) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (final v in values)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(
+              label: Text(labelOf(v)),
+              selected: selected.contains(v),
+              onSelected: (s) => onToggle(v, s),
+            ),
+          ),
+      ]),
     );
   }
 }

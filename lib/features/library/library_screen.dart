@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/providers.dart';
+import '../../domain/coffee_filter.dart';
 import '../../domain/enums.dart';
 import '../common/widgets.dart';
 import 'coffee_card.dart';
@@ -21,6 +22,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   late final TextEditingController _search =
       TextEditingController(text: ref.read(filterProvider).query);
   Timer? _debounce;
+
+  /// Non-null while picking two coffees to compare.
+  List<int>? _compare;
+
+  void _toggleCompare(int id) {
+    final picked = _compare ?? [];
+    setState(() {
+      if (picked.contains(id)) {
+        picked.remove(id);
+      } else if (picked.length < 2) {
+        picked.add(id);
+      } else {
+        showSnack(context, 'You can compare two coffees at a time');
+      }
+      _compare = picked;
+    });
+  }
 
   @override
   void dispose() {
@@ -43,18 +61,43 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final notifier = ref.read(filterProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
 
+    final compare = _compare;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAddCoffeeSheet(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add coffee'),
-      ),
+      floatingActionButton: compare != null
+          ? FloatingActionButton.extended(
+              onPressed: compare.length == 2
+                  ? () {
+                      final ids = [...compare];
+                      setState(() => _compare = null);
+                      context.push('/compare?a=${ids[0]}&b=${ids[1]}');
+                    }
+                  : null,
+              backgroundColor: compare.length == 2 ? null : scheme.surfaceContainerHighest,
+              icon: const Icon(Icons.compare_arrows),
+              label: Text(compare.length == 2 ? 'Compare' : 'Pick ${2 - compare.length} more'),
+            )
+          : FloatingActionButton.extended(
+              onPressed: () => showAddCoffeeSheet(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Add coffee'),
+            ),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             floating: true,
             snap: true,
-            title: const _Wordmark(),
+            leading: compare == null
+                ? null
+                : IconButton(
+                    tooltip: 'Stop comparing',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() => _compare = null),
+                  ),
+            title: compare == null
+                ? const _Wordmark()
+                : Text('Compare · ${compare.length}/2 selected'),
+            // Compare is on standby: the screen and route exist, but there is
+            // no entry point in the UI for now (see ROADMAP.md).
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(116),
               child: Padding(
@@ -145,16 +188,56 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: SegmentedButton<ShelfView>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                      value: ShelfView.onShelf,
+                      icon: Icon(Icons.inventory_2_outlined),
+                      label: Text('On my shelf')),
+                  ButtonSegment(
+                      value: ShelfView.all,
+                      icon: Icon(Icons.history),
+                      label: Text('All coffees')),
+                ],
+                selected: {filter.shelf},
+                onSelectionChanged: (v) => notifier.update(filter.copyWith(shelf: v.first)),
+              ),
+            ),
+          ),
           ...list.when(
       skipLoadingOnReload: true,
             data: (items) {
               if (items.isEmpty) {
                 final searching =
                     filter.query.isNotEmpty || filter.activeCount > 0;
+                final shelfOnly = filter.shelf == ShelfView.onShelf;
                 return [
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: searching
+                    child: (!searching && shelfOnly && (ref.watch(statsProvider).value?.coffeeCount ?? 0) > 0)
+                        ? EmptyState(
+                            icon: Icons.inventory_2_outlined,
+                            title: 'Your shelf is empty',
+                            message: 'Every bag you logged is finished. Add a new one, or look '
+                                'at all the coffees you have had.',
+                            action: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                              FilledButton.icon(
+                                onPressed: () => showAddCoffeeSheet(context),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Add coffee'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () =>
+                                    notifier.update(filter.copyWith(shelf: ShelfView.all)),
+                                child: const Text('Show all coffees'),
+                              ),
+                            ]),
+                          )
+                        : searching
                         ? EmptyState(
                             icon: Icons.search_off,
                             title: 'No coffees match',
@@ -218,7 +301,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   sliver: SliverList.separated(
                     itemCount: items.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => CoffeeCard(item: items[i]),
+                    itemBuilder: (_, i) {
+                      final id = items[i].coffee.id!;
+                      return CoffeeCard(
+                        item: items[i],
+                        selected: compare?.contains(id),
+                        onTap: compare == null ? null : () => _toggleCompare(id),
+                        onLongPress: compare == null ? null : () => _toggleCompare(id),
+                      );
+                    },
                   ),
                 ),
               ];

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/remote/lookup_result.dart';
+import '../features/compare/compare_screen.dart';
 import '../features/detail/coffee_detail_screen.dart';
 import '../domain/equipment.dart';
 import '../features/edit/coffee_edit_screen.dart';
@@ -53,6 +54,13 @@ final appRouter = GoRouter(
           CoffeeEditScreen(prefill: state.extra as LookupResult?),
     ),
     GoRoute(path: '/scan', builder: (_, _) => const ScannerScreen()),
+    GoRoute(
+      path: '/compare',
+      builder: (_, state) => CompareScreen(
+        a: int.parse(state.uri.queryParameters['a']!),
+        b: int.parse(state.uri.queryParameters['b']!),
+      ),
+    ),
     GoRoute(
       path: '/recipe/:id',
       builder: (_, state) => RecipeScreen(recipeId: int.parse(state.pathParameters['id']!)),

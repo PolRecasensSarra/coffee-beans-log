@@ -33,19 +33,36 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.coffeeDbApiKey = '',
     this.currency = 'EUR',
+    this.freshness = false,
+    this.freshnessNotifications = false,
   });
 
   final ThemeMode themeMode;
   final String coffeeDbApiKey;
   final String currency;
 
+  /// Freshness is always shown when a bag has a roast date. Kept for
+  /// compatibility with saved preferences; not used any more.
+  final bool freshness;
+
+  /// Optional Android reminders about freshness.
+  final bool freshnessNotifications;
+
   bool get hasCoffeeDb => coffeeDbApiKey.trim().isNotEmpty;
 
-  AppSettings copyWith({ThemeMode? themeMode, String? coffeeDbApiKey, String? currency}) =>
+  AppSettings copyWith({
+    ThemeMode? themeMode,
+    String? coffeeDbApiKey,
+    String? currency,
+    bool? freshness,
+    bool? freshnessNotifications,
+  }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
         coffeeDbApiKey: coffeeDbApiKey ?? this.coffeeDbApiKey,
         currency: currency ?? this.currency,
+        freshness: freshness ?? this.freshness,
+        freshnessNotifications: freshnessNotifications ?? this.freshnessNotifications,
       );
 }
 
@@ -53,6 +70,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   static const _theme = 'themeMode';
   static const _key = 'coffeeDbApiKey';
   static const _currency = 'currency';
+  static const freshnessKey = 'freshness';
+  static const freshnessNotificationsKey = 'freshnessNotifications';
 
   /// Grinder range of the v1 Magnifica-only settings; only read once when
   /// the database is migrated to equipment.
@@ -70,7 +89,20 @@ class SettingsNotifier extends Notifier<AppSettings> {
       ),
       coffeeDbApiKey: p.getString(_key) ?? '',
       currency: p.getString(_currency) ?? 'EUR',
+      freshness: p.getBool(freshnessKey) ?? false,
+      freshnessNotifications: p.getBool(freshnessNotificationsKey) ?? false,
     );
+  }
+
+  Future<void> setFreshness(bool v) async {
+    await _prefs.setBool(freshnessKey, v);
+    if (!v) await _prefs.setBool(freshnessNotificationsKey, false);
+    state = state.copyWith(freshness: v, freshnessNotifications: v ? null : false);
+  }
+
+  Future<void> setFreshnessNotifications(bool v) async {
+    await _prefs.setBool(freshnessNotificationsKey, v);
+    state = state.copyWith(freshnessNotifications: v);
   }
 
   Future<void> setThemeMode(ThemeMode m) async {
@@ -109,7 +141,7 @@ final backupServiceProvider =
 
 class FilterNotifier extends Notifier<CoffeeFilter> {
   @override
-  CoffeeFilter build() => const CoffeeFilter();
+  CoffeeFilter build() => const CoffeeFilter(shelf: ShelfView.onShelf);
 
   void update(CoffeeFilter f) => state = f;
   void setQuery(String q) => state = state.copyWith(query: q);

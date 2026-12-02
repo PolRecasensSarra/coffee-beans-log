@@ -66,7 +66,13 @@ class CoffeeRepository {
         (SELECT e.name || ' · ' || r.drink FROM recipes r
            JOIN equipment e ON e.id = r.equipment_id
            WHERE r.coffee_id = c.id AND r.is_favorite = 1
-           ORDER BY r.updated_at DESC LIMIT 1) AS favorite_recipe
+           ORDER BY r.updated_at DESC LIMIT 1) AS favorite_recipe,
+        (SELECT p.roast_date FROM purchases p WHERE p.coffee_id = c.id
+           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_roast,
+        (SELECT p.opened_date FROM purchases p WHERE p.coffee_id = c.id
+           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_opened,
+        (SELECT p.finished_date FROM purchases p WHERE p.coffee_id = c.id
+           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_finished
       FROM coffees c
       WHERE ${clause.where}
       ORDER BY ${orderByFor(filter.sort, reversed: filter.sortReversed)}
@@ -81,9 +87,15 @@ class CoffeeRepository {
               : DateTime.fromMillisecondsSinceEpoch(r['last_purchase'] as int),
           r['purchase_count'] as int? ?? 0,
           favoriteRecipe: r['favorite_recipe'] as String?,
+          lastRoastDate: _date(r['last_roast']),
+          lastOpenedDate: _date(r['last_opened']),
+          lastFinishedDate: _date(r['last_finished']),
         ),
     ];
   }
+
+  static DateTime? _date(Object? v) =>
+      v == null ? null : DateTime.fromMillisecondsSinceEpoch((v as num).toInt());
 
   Future<Map<int, List<Origin>>> _originsFor(Iterable<int> ids) async {
     final list = ids.toList();
@@ -116,7 +128,7 @@ class CoffeeRepository {
     final coffee = await getCoffee(id);
     if (coffee == null) return null;
     final purchases = await db.query('purchases',
-        where: 'coffee_id = ?', whereArgs: [id], orderBy: 'date DESC');
+        where: 'coffee_id = ?', whereArgs: [id], orderBy: 'date DESC, id DESC');
     final recipes = (await db.query('recipes',
             where: 'coffee_id = ?',
             whereArgs: [id],

@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../domain/countries.dart';
 import '../../domain/enums.dart';
+import '../../domain/freshness.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
 import 'recipes_section.dart';
@@ -76,7 +77,8 @@ class _DetailView extends ConsumerWidget {
             actions: [
               IconButton(
                 tooltip: c.isFavorite ? 'Remove from favourites' : 'Add to favourites',
-                icon: Icon(c.isFavorite ? Icons.favorite : Icons.favorite_border),
+                icon: Icon(c.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: c.isFavorite ? Colors.amber.shade700 : null),
                 onPressed: () => repo.setFavorite(c.id!, !c.isFavorite),
               ),
               IconButton(
@@ -149,6 +151,8 @@ class _DetailView extends ConsumerWidget {
                   ],
                 ),
 
+                _BagSection(detail: detail),
+
                 // ---------------------------------------------------- roast
                 const SectionLabel('Roast'),
                 RoastBar(level: c.roastLevel, height: 10, showLabels: true),
@@ -219,6 +223,129 @@ class _DetailView extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+/// "This bag": the latest purchase, its freshness and whether it is finished.
+class _BagSection extends ConsumerWidget {
+  const _BagSection({required this.detail});
+  final CoffeeDetail detail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final df = DateFormat.MMMd();
+    final coffeeId = detail.coffee.id!;
+    final latest = detail.purchases.isEmpty ? null : detail.purchases.first;
+
+    Widget body;
+    if (latest == null) {
+      body = Row(children: [
+        Expanded(child: Text('No bag logged yet.', style: t.bodyMedium)),
+        FilledButton.tonalIcon(
+          onPressed: () => showPurchaseSheet(context, coffeeId: coffeeId),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('Log a bag'),
+        ),
+      ]);
+    } else if (latest.isFinished) {
+      final start = latest.openedDate ?? latest.date;
+      final lasted = latest.finishedDate!.difference(start).inDays;
+      body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.check_circle_outline, size: 20, color: scheme.outline),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Finished ${df.format(latest.finishedDate!)}'
+              '${lasted > 0 ? ' · lasted ${plural(lasted, 'day')}' : ''}',
+              style: t.titleSmall,
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonalIcon(
+            onPressed: () => showPurchaseSheet(context, coffeeId: coffeeId),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Log a new bag'),
+          ),
+          TextButton(
+            onPressed: () => ref
+                .read(repositoryProvider)
+                .savePurchase(Purchase.fromRow(latest.toRow())..finishedDate = null),
+            child: const Text('Not finished yet'),
+          ),
+        ]),
+      ]);
+    } else {
+      final f = freshnessOfLatest(detail);
+      body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (f == null)
+          Row(children: [
+            Expanded(
+              child: Text('Add the roast date to see how fresh it is.', style: t.bodyMedium),
+            ),
+            TextButton(
+              onPressed: () => showPurchaseSheet(context, coffeeId: coffeeId, existing: latest),
+              child: const Text('Add roast date'),
+            ),
+          ])
+        else ...[
+          FreshnessBadge(freshness: f, style: t.titleSmall),
+          const SizedBox(height: 12),
+          Row(children: [
+            for (final stage in FreshnessStage.values) ...[
+              Expanded(
+                child: Container(
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: stage.color.withValues(alpha: stage == f.stage ? 1 : 0.25),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              if (stage != FreshnessStage.past) const SizedBox(width: 4),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          Text(
+            [
+              'Roasted ${df.format(f.roastDate)}',
+              'best until ${df.format(f.bestUntil)}',
+            ].join(' · '),
+            style: t.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final repo = ref.read(repositoryProvider);
+            final updated = Purchase.fromRow(latest.toRow())..finishedDate = DateTime.now();
+            await repo.savePurchase(updated);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(
+                content: const Text('Bag finished: it left "On my shelf"'),
+                action: SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () =>
+                      repo.savePurchase(Purchase.fromRow(latest.toRow())..finishedDate = null),
+                ),
+              ));
+          },
+          icon: const Icon(Icons.check_circle_outline, size: 18),
+          label: const Text('Mark as finished'),
+        ),
+      ]);
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SectionLabel('This bag'),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: body)),
+    ]);
   }
 }
 

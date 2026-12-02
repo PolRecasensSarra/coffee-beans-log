@@ -8,7 +8,9 @@ import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../../domain/models.dart';
 import '../common/form_scaffold.dart';
+import '../common/param_values_editor.dart';
 import '../common/widgets.dart';
+import '../edit/form_widgets.dart';
 
 /// "How I brew it": the coffee's recipes, grouped by equipment.
 class RecipesSection extends ConsumerWidget {
@@ -263,20 +265,40 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
   final _name = TextEditingController();
   final _notes = TextEditingController();
   final _customDrink = TextEditingController();
-  final Map<String, TextEditingController> _fields = {};
   String? _drinkChoice;
   String? _error;
   String? _initial;
+
+  /// False while a number field holds something that is not a number.
+  bool _valuesValid = true;
+
+  /// The user changed a setting value: drink changes stop applying defaults.
+  bool _valuesTouched = false;
+
+  /// Rebuilds the value inputs when values are replaced (defaults applied).
+  int _valuesGeneration = 0;
+
+  bool get _isNewRecipe => widget.existing == null;
 
   /// Everything the user can change, to detect unsaved edits.
   String _snapshot() {
     final r = _r;
     if (r == null) return '';
-    final fields = {for (final e in _fields.entries) e.key: e.value.text};
     return jsonEncode([
       r.equipmentId, _drinkChoice, _customDrink.text, _name.text, _notes.text,
-      r.values, r.rating, r.isFavorite, fields,
+      r.values, r.rating, r.isFavorite,
     ]);
+  }
+
+  String get _currentDrink =>
+      _drinkChoice == _otherDrink ? _customDrink.text.trim() : (_drinkChoice ?? '');
+
+  /// New recipes start from the equipment's defaults for the chosen drink,
+  /// until the user edits a value themselves.
+  void _applyDefaults(Equipment e) {
+    if (!_isNewRecipe || _valuesTouched) return;
+    _r!.values = e.defaultsFor(_currentDrink);
+    _valuesGeneration++;
   }
 
   Future<void> _delete() async {
@@ -297,7 +319,7 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _notes, _customDrink, ..._fields.values]) {
+    for (final c in [_name, _notes, _customDrink]) {
       c.dispose();
     }
     super.dispose();
@@ -310,14 +332,10 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
     _r = r;
     _name.text = r.name ?? '';
     _notes.text = r.notes ?? '';
-    _setDrinkFrom(equipment.firstWhere((e) => e.id == r.equipmentId,
-        orElse: () => equipment.first));
-    // Create the text fields up front so the snapshot covers them.
-    for (final p in equipment
-        .firstWhere((e) => e.id == r.equipmentId, orElse: () => equipment.first)
-        .params) {
-      if (p.kind == ParamKind.number || p.kind == ParamKind.text) _field(p);
-    }
+    final e = equipment.firstWhere((x) => x.id == r.equipmentId,
+        orElse: () => equipment.first);
+    _setDrinkFrom(e);
+    _applyDefaults(e);
     _initial = _snapshot();
   }
 
@@ -333,39 +351,16 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
     }
   }
 
-  TextEditingController _field(EquipmentParam p) => _fields.putIfAbsent(p.key, () {
-        final v = _r!.values[p.key];
-        final text = switch (v) {
-          null => '',
-          num n when n == n.roundToDouble() => '${n.round()}',
-          _ => '$v',
-        };
-        return TextEditingController(text: text);
-      });
-
   Future<void> _save(Equipment e) async {
     final r = _r!;
-    final drink = _drinkChoice == _otherDrink ? _customDrink.text.trim() : (_drinkChoice ?? '');
+    final drink = _currentDrink;
     if (drink.isEmpty) {
       setState(() => _error = 'Choose or type a drink');
       return;
     }
-    for (final p in e.params) {
-      if (p.kind == ParamKind.number || p.kind == ParamKind.text) {
-        final raw = _field(p).text.trim();
-        if (raw.isEmpty) {
-          r.values.remove(p.key);
-        } else if (p.kind == ParamKind.number) {
-          final n = num.tryParse(raw.replaceAll(',', '.'));
-          if (n == null) {
-            setState(() => _error = '${p.label} must be a number');
-            return;
-          }
-          r.values[p.key] = n;
-        } else {
-          r.values[p.key] = raw;
-        }
-      }
+    if (!_valuesValid) {
+      setState(() => _error = 'Fix the values marked in red');
+      return;
     }
     r
       ..drink = drink
@@ -373,125 +368,6 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
       ..notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
     await ref.read(repositoryProvider).saveRecipe(r);
     if (mounted) Navigator.pop(context);
-  }
-
-  Widget _input(EquipmentParam p) {
-    final r = _r!;
-    final t = Theme.of(context).textTheme;
-    final value = r.values[p.key];
-    Widget labelled(Widget child, {Widget? trailing}) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(p.label, style: t.titleSmall)),
-              ?trailing,
-            ]),
-            const SizedBox(height: 6),
-            child,
-          ]),
-        );
-    Widget clear() => value == null
-        ? const SizedBox.shrink()
-        : TextButton(
-            onPressed: () => setState(() => r.values.remove(p.key)),
-            child: const Text('Clear'));
-
-    switch (p.kind) {
-      case ParamKind.level:
-        final max = p.effectiveMax.round().clamp(1, 20);
-        if (max <= 6) {
-          return labelled(
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                emptySelectionAllowed: true,
-                segments: [
-                  for (var i = 1; i <= max; i++) ButtonSegment(value: i, label: Text('$i')),
-                ],
-                selected: {if (value is num) value.round()},
-                onSelectionChanged: (s) => setState(() =>
-                    s.isEmpty ? r.values.remove(p.key) : r.values[p.key] = s.first),
-              ),
-            ),
-            trailing: clear(),
-          );
-        }
-        continue slider;
-      slider:
-      case ParamKind.grind:
-        final min = p.effectiveMin.toDouble();
-        final max = p.effectiveMax.toDouble();
-        // Grind dials can have half or tenth steps (max one decimal).
-        final step = p.kind == ParamKind.grind ? (p.step ?? 1).toDouble() : 1.0;
-        num snap(double x) {
-          final s = ((x - min) / step).round() * step + min;
-          final rounded = double.parse(s.clamp(min, max).toStringAsFixed(1));
-          return rounded == rounded.roundToDouble() ? rounded.round() : rounded;
-        }
-
-        final v = value is num ? value.toDouble().clamp(min, max) : null;
-        void set(double x) => setState(() => r.values[p.key] = snap(x));
-        return labelled(
-          Row(children: [
-            IconButton(
-              tooltip: 'Lower ${p.label.toLowerCase()}',
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: () => set((v ?? min) - step),
-            ),
-            Expanded(
-              child: Slider(
-                value: v ?? min,
-                min: min,
-                max: max,
-                divisions: ((max - min) / step).round().clamp(1, 400),
-                label: v == null ? 'Not set' : p.format(v),
-                onChanged: set,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Raise ${p.label.toLowerCase()}',
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () => set((v ?? min) + step),
-            ),
-            SizedBox(
-              width: 52,
-              child: Text(v == null ? '–' : p.format(v),
-                  textAlign: TextAlign.right, style: t.titleMedium),
-            ),
-          ]),
-          trailing: clear(),
-        );
-      case ParamKind.number:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: TextField(
-            controller: _field(p),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: p.label, suffixText: p.unit),
-          ),
-        );
-      case ParamKind.text:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: TextField(
-            controller: _field(p),
-            decoration: InputDecoration(labelText: p.label),
-          ),
-        );
-      case ParamKind.choice:
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: DropdownButtonFormField<String>(
-            initialValue: p.options.contains(value) ? value as String : null,
-            decoration: InputDecoration(labelText: p.label),
-            items: [
-              for (final o in p.options) DropdownMenuItem(value: o, child: Text(o)),
-            ],
-            onChanged: (o) => setState(() => o == null ? r.values.remove(p.key) : r.values[p.key] = o),
-          ),
-        );
-    }
   }
 
   @override
@@ -539,9 +415,9 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
           children: [
+            FieldTitle('Equipment'),
             DropdownButtonFormField<int>(
               initialValue: e.id,
-              decoration: const InputDecoration(labelText: 'Equipment'),
               items: [
                 for (final x in equipment)
                   DropdownMenuItem(
@@ -555,41 +431,43 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
               ],
               onChanged: (id) => setState(() {
                 if (id == null || id == r.equipmentId) return;
+                final next = equipment.firstWhere((x) => x.id == id);
                 r
                   ..equipmentId = id
                   ..values = {};
-                for (final c in _fields.values) {
-                  c.dispose();
-                }
-                _fields.clear();
-                _setDrinkFrom(equipment.firstWhere((x) => x.id == id));
+                _valuesTouched = false;
+                _valuesGeneration++;
+                _setDrinkFrom(next);
+                _applyDefaults(next);
               }),
             ),
             gap,
+            FieldTitle('Drink'),
             DropdownButtonFormField<String>(
               key: ValueKey('drink-${e.id}'),
               initialValue: _drinkChoice,
-              decoration: const InputDecoration(labelText: 'Drink'),
               items: [
                 for (final d in e.drinks) DropdownMenuItem(value: d, child: Text(d)),
                 const DropdownMenuItem(value: _otherDrink, child: Text('Other…')),
               ],
-              onChanged: (d) => setState(() => _drinkChoice = d),
+              onChanged: (d) => setState(() {
+                _drinkChoice = d;
+                _applyDefaults(e);
+              }),
             ),
             if (_drinkChoice == _otherDrink) ...[
               gap,
+              FieldTitle('Drink name'),
               TextField(
                 controller: _customDrink,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Drink name'),
               ),
             ],
             gap,
+            FieldTitle('Variant name (optional)'),
             TextField(
               controller: _name,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                  labelText: 'Variant name (optional)', hintText: 'e.g. Short, With oat milk'),
             ),
             SectionLabel('${e.name} settings'),
             if (e.params.isEmpty)
@@ -598,12 +476,23 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
                 child: Text('This equipment has no settings yet. Add them in My equipment.',
                     style: t.bodyMedium),
               ),
-            for (final p in e.params) _input(p),
-            TextField(
-              controller: _notes,
-              maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Notes'),
+            if (_isNewRecipe && !_valuesTouched && e.drinkDefaults[_currentDrink] != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('Starting from the default values for $_currentDrink.',
+                    style: t.bodySmall),
+              ),
+            ParamValuesEditor(
+              key: ValueKey('values-${e.id}-$_valuesGeneration'),
+              params: e.params,
+              values: r.values,
+              onChanged: (valid) => setState(() {
+                _valuesValid = valid;
+                _valuesTouched = true;
+              }),
             ),
+            FieldTitle('Notes'),
+            TextField(controller: _notes, maxLines: 2),
             gap,
             Text('How good is it this way?', style: t.titleSmall),
             RatingInput(value: r.rating, onChanged: (v) => setState(() => r.rating = v)),

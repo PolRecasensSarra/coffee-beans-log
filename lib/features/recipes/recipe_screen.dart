@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/providers.dart';
 import '../../domain/countries.dart';
 import '../../domain/equipment.dart';
+import '../../domain/freshness.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
 import '../detail/recipes_section.dart';
@@ -207,6 +208,13 @@ class _CoffeeContext extends StatelessWidget {
       }
     }
     final days = roasted == null ? null : DateTime.now().difference(roasted).inDays;
+    final latest = detail.purchases.isEmpty ? null : detail.purchases.first;
+    final freshness = latest != null
+        ? Freshness.of(c,
+            roastDate: latest.roastDate,
+            openedDate: latest.openedDate,
+            finishedDate: latest.finishedDate)
+        : null;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -233,7 +241,10 @@ class _CoffeeContext extends StatelessWidget {
                     ],
                   ]),
                 ],
-                if (roasted != null) ...[
+                if (freshness != null) ...[
+                  const SizedBox(height: 6),
+                  FreshnessBadge(freshness: freshness),
+                ] else if (roasted != null) ...[
                   const SizedBox(height: 6),
                   Row(children: [
                     Icon(Icons.local_fire_department_outlined, size: 16, color: scheme.primary),
