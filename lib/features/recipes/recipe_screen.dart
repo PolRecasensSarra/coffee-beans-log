@@ -9,6 +9,7 @@ import '../../domain/equipment.dart';
 import '../../domain/freshness.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
+import '../common/moka_pot_icon.dart';
 import '../detail/recipes_section.dart';
 
 /// Full-screen view of one recipe, readable while brewing. The coffee is
@@ -119,7 +120,7 @@ class _RecipeView extends ConsumerWidget {
 
           // ------------------------------------------------- equipment + values
           SectionLabel(equipment?.name ?? 'Equipment',
-              trailing: Icon(equipment?.type.icon ?? Icons.coffee_maker_outlined,
+              trailing: equipmentGlyph(equipment?.type,
                   size: 20, color: scheme.primary)),
           if ((equipment?.grinder ?? '').isNotEmpty)
             Padding(
@@ -165,7 +166,8 @@ class _RecipeView extends ConsumerWidget {
             Wrap(spacing: 8, runSpacing: 6, children: [
               for (final o in others)
                 ActionChip(
-                  avatar: Icon(detail.equipment[o.equipmentId]?.type.icon ?? Icons.coffee,
+                  avatar: equipmentGlyph(detail.equipment[o.equipmentId]?.type,
+                      fallback: Icons.coffee,
                       size: 18),
                   label: Text('${detail.equipment[o.equipmentId]?.name ?? ''} · ${o.title}'),
                   onPressed: () => context.pushReplacement('/recipe/${o.id}'),

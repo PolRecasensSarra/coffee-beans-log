@@ -18,6 +18,7 @@ import '../../domain/models.dart';
 import '../common/form_scaffold.dart';
 import '../common/widgets.dart';
 import 'form_widgets.dart';
+import 'tile_pickers.dart';
 
 /// Create (optionally prefilled from a lookup) or edit a coffee.
 class CoffeeEditScreen extends ConsumerStatefulWidget {
@@ -191,6 +192,18 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     }
     setState(() => _c!.photoPath = stored);
   }
+
+  /// "From" / "To" stay visible inside the box (unlike prefixText, which
+  /// only shows while typing), next to a lighter example value.
+  InputDecoration _rangeDecoration(String prefix, String example) => InputDecoration(
+        hintText: example,
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 14, right: 6),
+          child: Text(prefix,
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+      );
 
   Future<void> _delete() async {
     final c = _c!;
@@ -453,6 +466,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                     TextField(
                       controller: _regions[i],
                       textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(hintText: 'Huila'),
                     ),
                   ]),
                 ),
@@ -477,7 +491,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                     child: TextField(
                       controller: _altMin,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(prefixText: 'From  '),
+                      decoration: _rangeDecoration('From', '1700'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -485,7 +499,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                     child: TextField(
                       controller: _altMax,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(prefixText: 'To  '),
+                      decoration: _rangeDecoration('To', '1900'),
                     ),
                   ),
                 ]),
@@ -495,6 +509,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 child: TextField(
                   controller: _producer,
                   textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(hintText: 'Finca El Paraíso'),
                 ),
               ),
               Labeled(
@@ -502,9 +517,16 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 child: TextField(
                   controller: _varieties,
                   textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(hintText: 'Bourbon, Caturra'),
                 ),
               ),
-              Labeled(label: 'Harvest', child: TextField(controller: _harvest)),
+              Labeled(
+                label: 'Harvest',
+                child: TextField(
+                  controller: _harvest,
+                  decoration: const InputDecoration(hintText: '2025'),
+                ),
+              ),
             ]),
 
             // ------------------------------------------------ roast & profile
@@ -559,31 +581,22 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               ),
               Labeled(
                 label: 'Roast level',
-                child: SelectField<RoastLevel>(
-                  title: 'Roast level',
-                  values: RoastLevel.values,
+                child: RoastTiles(
                   selected: c.roastLevel,
-                  labelOf: (r) => r.label,
                   onChanged: (r) => setState(() => c.roastLevel = r),
                 ),
               ),
               Labeled(
                 label: 'Process',
-                child: SelectField<ProcessMethod>(
-                  title: 'Process',
-                  values: ProcessMethod.values,
+                child: ProcessTiles(
                   selected: c.process,
-                  labelOf: (p) => p.label,
                   onChanged: (p) => setState(() => c.process = p),
                 ),
               ),
               Labeled(
                 label: 'Species',
-                child: SelectField<Species>(
-                  title: 'Species',
-                  values: Species.values,
+                child: SpeciesSegments(
                   selected: c.species,
-                  labelOf: (s) => s.label,
                   onChanged: (s) => setState(() => c.species = s),
                 ),
               ),
@@ -598,11 +611,8 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 ),
               Labeled(
                 label: 'Recommended for',
-                child: MultiSelectField<BrewTarget>(
-                  title: 'Recommended for',
-                  values: BrewTarget.values,
+                child: BrewTargetTiles(
                   selected: c.bestFor,
-                  labelOf: (b) => b.label,
                   onChanged: (v) => setState(() => c.bestFor = v),
                 ),
               ),
@@ -621,70 +631,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 child: TagEditor(
                   tags: c.roasterNotes,
                   onChanged: (v) => setState(() => c.roasterNotes = v),
-                ),
-              ),
-            ]),
-
-            // ------------------------------------------------- my tasting
-            FormSection(title: 'My tasting', icon: Icons.rate_review_outlined, children: [
-              Labeled(
-                label: 'Rating',
-                child: RatingInput(value: c.rating, onChanged: (v) => setState(() => c.rating = v)),
-              ),
-              ScaleSlider(
-                  label: 'Acidity', value: c.acidity, onChanged: (v) => setState(() => c.acidity = v)),
-              ScaleSlider(
-                  label: 'Body',
-                  value: c.body,
-                  low: 'Light',
-                  high: 'Heavy',
-                  onChanged: (v) => setState(() => c.body = v)),
-              ScaleSlider(
-                  label: 'Sweetness',
-                  value: c.sweetness,
-                  onChanged: (v) => setState(() => c.sweetness = v)),
-              ScaleSlider(
-                  label: 'Bitterness',
-                  value: c.bitterness,
-                  onChanged: (v) => setState(() => c.bitterness = v)),
-              ScaleSlider(
-                  label: 'Aftertaste',
-                  value: c.aftertaste,
-                  low: 'Short',
-                  high: 'Long',
-                  onChanged: (v) => setState(() => c.aftertaste = v)),
-              const SizedBox(height: 10),
-              Labeled(
-                label: 'Aroma',
-                child: TagEditor(
-                  tags: c.aromaTags,
-                  addLabel: 'Add aromas',
-                  onChanged: (v) => setState(() => c.aromaTags = v),
-                ),
-              ),
-              Labeled(
-                label: 'Flavour',
-                child: TagEditor(
-                  tags: c.flavorTags,
-                  addLabel: 'Add flavours',
-                  onChanged: (v) => setState(() => c.flavorTags = v),
-                ),
-              ),
-              Labeled(
-                label: 'Would buy again?',
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('–')),
-                      ButtonSegment(value: 1, icon: Icon(Icons.thumb_up_outlined)),
-                      ButtonSegment(value: 2, icon: Icon(Icons.thumb_down_outlined)),
-                    ],
-                    selected: {c.wouldBuyAgain == null ? 0 : (c.wouldBuyAgain! ? 1 : 2)},
-                    onSelectionChanged: (s) => setState(() =>
-                        c.wouldBuyAgain = s.first == 0 ? null : s.first == 1),
-                  ),
                 ),
               ),
             ]),
@@ -741,7 +687,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 ],
               ]),
             Text(
-              'After saving, add how you brew it (equipment, drink and settings) from the coffee sheet.',
+              'After saving, rate it and add how you brew it from the coffee sheet.',
               style: t.bodySmall,
             ),
             if (!_isNew) DeleteButton(label: 'Delete coffee', onPressed: _delete),

@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
+import '../common/moka_pot_icon.dart';
 
 /// Recipes tab: every recipe of every coffee, grouped by equipment.
 class RecipesScreen extends ConsumerStatefulWidget {
@@ -112,7 +113,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          avatar: Icon(e.type.icon, size: 18),
+                          avatar: equipmentGlyph(e.type, size: 18),
                           label: Text(e.name),
                           selected: _equipmentId == e.id,
                           onSelected: (_) => setState(() => _equipmentId = e.id),
@@ -139,7 +140,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                 ),
               for (final entry in groups.entries) ...[
                 SectionLabel(byId[entry.key]?.name ?? 'Equipment',
-                    trailing: Icon(byId[entry.key]?.type.icon ?? Icons.coffee_maker_outlined,
+                    trailing: equipmentGlyph(byId[entry.key]?.type,
                         size: 18, color: scheme.primary)),
                 for (final item in entry.value)
                   Padding(

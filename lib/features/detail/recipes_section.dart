@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../../domain/models.dart';
 import '../common/form_scaffold.dart';
+import '../common/moka_pot_icon.dart';
 import '../common/param_values_editor.dart';
 import '../common/widgets.dart';
 import '../edit/form_widgets.dart';
@@ -51,7 +52,7 @@ class RecipesSection extends ConsumerWidget {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8, top: 4),
               child: Row(children: [
-                Icon(e?.type.icon ?? Icons.coffee_maker_outlined,
+                equipmentGlyph(e?.type,
                     size: 20, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
@@ -423,7 +424,7 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
                   DropdownMenuItem(
                     value: x.id,
                     child: Row(children: [
-                      Icon(x.type.icon, size: 18),
+                      equipmentGlyph(x.type, size: 18),
                       const SizedBox(width: 8),
                       Text(x.name),
                     ]),

@@ -133,6 +133,17 @@ class Coffee {
   DateTime createdAt;
   DateTime updatedAt;
 
+  /// Any personal tasting saved (rating, profile, aromas or flavours).
+  bool get hasTasting =>
+      rating != null ||
+      [acidity, body, sweetness, bitterness, aftertaste].any((v) => v != null) ||
+      aromaTags.isNotEmpty ||
+      flavorTags.isNotEmpty ||
+      wouldBuyAgain != null ||
+      (aromaNotes ?? '').isNotEmpty ||
+      (flavorNotes ?? '').isNotEmpty ||
+      (personalNotes ?? '').isNotEmpty;
+
   String get displayRoaster => (roaster == null || roaster!.isEmpty)
       ? 'Unknown roaster'
       : roaster!;
