@@ -38,7 +38,7 @@ class PhotoStorage {
   static Future<String?> download(String url) async {
     try {
       final res = await http
-          .get(Uri.parse(url), headers: {'User-Agent': 'CoffeeBeansLog/1.0'})
+          .get(Uri.parse(url), headers: {'User-Agent': 'Remembrew/1.0'})
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
       final ext = p.extension(Uri.parse(url).path);

@@ -1,6 +1,6 @@
-import 'package:coffee_beans_log/data/remote/coffee_db_client.dart';
-import 'package:coffee_beans_log/data/remote/open_food_facts_client.dart';
-import 'package:coffee_beans_log/domain/enums.dart';
+import 'package:remembrew/data/remote/coffee_db_client.dart';
+import 'package:remembrew/data/remote/open_food_facts_client.dart';
+import 'package:remembrew/domain/enums.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -61,5 +61,24 @@ void main() {
     expect(c.varieties, 'SL28');
     expect(c.roasterNotes, ['Blackcurrant', 'Brown Sugar']);
     expect(c.sourceUrl, isNotNull);
+  });
+
+  test('Open Food Facts search hit (list fields, lang prefixes) is parsed', () {
+    final r = OpenFoodFactsClient.parseProduct({
+      'code': '8000070035188',
+      'product_name': 'Qualità Oro',
+      'brands': ['xx:Lavazza'],
+      'categories': ['en:beverages', 'en:coffees', 'en:ground-coffees'],
+      'labels': ['en:100-arabica'],
+      'origins': ['en:brazil', 'en:colombia'],
+      'product_quantity': 250.0,
+    }, barcode: '8000070035188');
+    expect(r.coffee.roaster, 'Lavazza');
+    expect(r.coffee.name, 'Qualità Oro');
+    expect(r.coffee.form, CoffeeForm.ground);
+    expect(r.coffee.species, Species.arabica);
+    expect(r.coffee.origins.map((o) => o.countryCode), ['BR', 'CO']);
+    expect(r.coffee.composition, Composition.blend);
+    expect(r.weightG, 250);
   });
 }

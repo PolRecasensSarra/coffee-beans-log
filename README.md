@@ -1,4 +1,4 @@
-# Coffee Beans Log ☕
+# Remembrew ☕
 
 A personal Android app (Flutter) to keep a database of every coffee you buy — whole bean or ground — with a specialty-roaster style coffee sheet, your own tasting notes and the settings you use on a **De'Longhi Magnifica Start** for each drink.
 

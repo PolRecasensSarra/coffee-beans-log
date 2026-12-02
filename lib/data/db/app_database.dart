@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 /// tests can run against an in-memory FFI database.
 class AppDatabase {
   static const int schemaVersion = 1;
-  static const String fileName = 'coffee_beans_log.db';
+  static const String fileName = 'remembrew.db';
 
   static Future<Database> open(DatabaseFactory factory, String path) {
     return factory.openDatabase(
