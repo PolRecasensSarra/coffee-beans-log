@@ -53,3 +53,7 @@ key.properties
 
 # Local tooling
 .claude/settings.local.json
+
+# Local Windows desktop preview (the app ships for Android only)
+/windows/
+/tool/
