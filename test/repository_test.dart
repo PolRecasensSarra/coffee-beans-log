@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:remembrew/data/coffee_repository.dart';
 import 'package:remembrew/data/db/app_database.dart';
 import 'package:remembrew/domain/coffee_filter.dart';
 import 'package:remembrew/domain/enums.dart';
+import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/flavor_wheel.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,16 +141,46 @@ void main() {
         ['House Blend', 'Kieni AA', 'Santos Espresso']);
   });
 
-  test('one brew setting per drink, replaced on save', () async {
+  test('recipes per equipment: several per drink, favourite shows in list', () async {
     final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
-    await repo.saveBrew(BrewSetting(coffeeId: id, drinkType: DrinkType.espresso, grindLevel: 3));
-    await repo.saveBrew(BrewSetting(coffeeId: id, drinkType: DrinkType.espresso, grindLevel: 5));
-    await repo.saveBrew(BrewSetting(
-        coffeeId: id, drinkType: DrinkType.coffeeWithMilk, temperature: 3));
+    final v60 = await repo.saveEquipment(Equipment.fromTemplate(EquipmentType.pourOver, name: 'V60'));
+    final magnifica = await repo.saveEquipment(magnificaStartPreset());
+    await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: magnifica, drink: 'Espresso',
+        values: {'grind': 4, 'temperature': 3}));
+    await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: magnifica, drink: 'Espresso',
+        name: 'Short', values: {'grind': 3}));
+    await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: v60, drink: 'Filter',
+        values: {'dose': 15.5, 'water': 250}, isFavorite: true));
+
     final d = (await repo.getDetail(id))!;
-    expect(d.brews.length, 2);
-    expect(d.brews[DrinkType.espresso]!.grindLevel, 5);
-    expect(d.brews[DrinkType.coffeeWithMilk]!.temperature, 3);
+    expect(d.recipes.length, 3);
+    expect(d.recipes.first.isFavorite, isTrue);
+    expect(d.recipes.first.values['dose'], 15.5);
+    expect(d.equipment[v60]!.param('dose')!.format(15.5), '15.5 g');
+
+    final item = (await repo.search(const CoffeeFilter(query: 'kieni'))).first;
+    expect(item.favoriteRecipe, 'V60 · Filter');
+
+    // "Brewed with" filter.
+    expect(_names(await repo.search(CoffeeFilter(equipmentIds: {v60}))), ['Kieni AA']);
+
+    // Deleting equipment removes its recipes only.
+    expect(await repo.recipeCountFor(magnifica), 2);
+    await repo.deleteEquipment(magnifica);
+    expect((await repo.getDetail(id))!.recipes.single.drink, 'Filter');
+  });
+
+  test('equipment params survive a save/load round trip', () async {
+    final e = Equipment.fromTemplate(EquipmentType.espressoMachine, name: 'Gaggia')
+      ..grinder = 'Niche Zero'
+      ..params.add(EquipmentParam(
+          key: newParamKey(), label: 'Milk', kind: ParamKind.choice, options: ['Whole', 'Oat']));
+    final id = await repo.saveEquipment(e);
+    final loaded = (await repo.getEquipment(id))!;
+    expect(loaded.grinder, 'Niche Zero');
+    expect(loaded.params.map((p) => p.label), contains('Milk'));
+    expect(loaded.params.last.options, ['Whole', 'Oat']);
+    expect(loaded.drinks, ['Espresso', 'Ristretto', 'Lungo']);
   });
 
   test('deleting a coffee cascades to purchases and origins', () async {
@@ -175,7 +207,8 @@ void main() {
 
   test('backup round trip: merge skips duplicates, replace restores', () async {
     final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
-    await repo.saveBrew(BrewSetting(coffeeId: id, drinkType: DrinkType.long, grindLevel: 7));
+    final eq = await repo.saveEquipment(magnificaStartPreset());
+    await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eq, drink: 'Long', values: {'grind': 7}));
     final backup = BackupService(repo);
     final json = await backup.buildBackup(includePhotos: false);
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(json)));
@@ -189,7 +222,9 @@ void main() {
     expect(restored.origins.single.region, 'Nyeri');
     expect(restored.roasterNotes, ['Blackcurrant', 'Grapefruit']);
     final detail = (await other.getDetail(restored.id!))!;
-    expect(detail.brews[DrinkType.long]!.grindLevel, 7);
+    expect(detail.recipes.single.drink, 'Long');
+    expect(detail.recipes.single.values['grind'], 7);
+    expect(detail.equipment[detail.recipes.single.equipmentId]!.name, 'Magnifica Start');
     await other.close();
   });
 
@@ -197,5 +232,71 @@ void main() {
     final backup = BackupService(repo);
     expect(() => backup.restore(Uint8List.fromList(utf8.encode('{"a":1}')), replace: true),
         throwsFormatException);
+  });
+
+  test('version 1 backups (Magnifica settings) import as recipes', () async {
+    final legacy = {
+      'format': 'coffee-beans-log-backup',
+      'version': 1,
+      'coffees': [
+        {
+          'id': 7, 'name': 'Old Bag', 'roaster': 'X', 'form': 'wholeBean',
+          'composition': 'singleOrigin', 'is_favorite': 0, 'is_specialty': 0,
+          'is_decaf': 0, 'created_at': 0, 'updated_at': 0,
+        },
+      ],
+      'brew_settings': [
+        {'coffee_id': 7, 'drink_type': 'coffeeWithMilk', 'temperature': 2,
+         'coffee_amount': 3, 'grind_level': 5, 'volume_ml': 120, 'notes': 'Double'},
+      ],
+    };
+    final n = await BackupService(repo)
+        .restore(Uint8List.fromList(utf8.encode(jsonEncode(legacy))), replace: false);
+    expect(n, 1);
+    final c = (await repo.search(const CoffeeFilter(query: 'old bag'))).single.coffee;
+    final r = (await repo.getDetail(c.id!))!.recipes.single;
+    expect(r.drink, 'Coffee with milk');
+    expect(r.values, {'temperature': 2, 'strength': 3, 'grind': 5, 'volume': 120});
+    expect(r.notes, 'Double');
+  });
+
+  test('v1 database upgrades: brew settings become Magnifica recipes', () async {
+    sqfliteFfiInit();
+    final path = '${Directory.systemTemp.path}/remembrew_v1_test_${DateTime.now().microsecondsSinceEpoch}.db';
+    final v1 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await AppDatabase.createCoreTables(db);
+            await db.execute('''CREATE TABLE brew_settings (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, coffee_id INTEGER NOT NULL,
+              drink_type TEXT NOT NULL, temperature INTEGER NOT NULL,
+              coffee_amount INTEGER NOT NULL, grind_level INTEGER NOT NULL,
+              volume_ml INTEGER, notes TEXT, rating REAL, UNIQUE(coffee_id, drink_type))''');
+            await db.insert('coffees', {
+              'id': 1, 'name': 'Legacy', 'form': 'wholeBean', 'composition': 'singleOrigin',
+              'created_at': 0, 'updated_at': 0,
+            });
+            await db.insert('brew_settings', {
+              'coffee_id': 1, 'drink_type': 'espresso', 'temperature': 3,
+              'coffee_amount': 2, 'grind_level': 9, 'rating': 4.5,
+            });
+          },
+        ));
+    await v1.close();
+
+    final db = await AppDatabase.open(databaseFactoryFfi, path, legacyGrindMax: 9);
+    final upgraded = CoffeeRepository(db);
+    final equipment = await upgraded.listEquipment();
+    expect(equipment.single.name, 'Magnifica Start');
+    expect(equipment.single.param('grind')!.max, 9);
+    final r = (await upgraded.getDetail(1))!.recipes.single;
+    expect(r.drink, 'Espresso');
+    expect(r.values['grind'], 9);
+    expect(r.rating, 4.5);
+    final tables = await db.rawQuery("SELECT name FROM sqlite_master WHERE name = 'brew_settings'");
+    expect(tables, isEmpty);
+    await upgraded.close();
+    File(path).deleteSync();
   });
 }

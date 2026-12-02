@@ -12,7 +12,7 @@ import '../../domain/countries.dart';
 import '../../domain/enums.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
-import 'brew_settings_section.dart';
+import 'recipes_section.dart';
 import 'purchase_sheet.dart';
 import 'sensory_radar.dart';
 
@@ -202,9 +202,13 @@ class _DetailView extends ConsumerWidget {
                 _TastingCard(coffee: c),
 
                 // ------------------------------------------------- machine
-                SectionLabel("Magnifica Start settings",
-                    trailing: Icon(Icons.coffee_maker_outlined, color: scheme.primary)),
-                BrewSettingsSection(coffee: c, brews: detail.brews),
+                SectionLabel('How I brew it',
+                    trailing: TextButton.icon(
+                      onPressed: () => showRecipeEditor(context, coffeeId: c.id!),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add'),
+                    )),
+                RecipesSection(detail: detail),
 
                 // ----------------------------------------------- purchases
                 SectionLabel('Purchases',
@@ -355,6 +359,10 @@ class _BestForTile extends StatelessWidget {
       BrewTarget.espresso => Icons.coffee,
       BrewTarget.filter => Icons.filter_alt_outlined,
       BrewTarget.milk => Icons.local_cafe_outlined,
+      BrewTarget.frenchPress => Icons.local_drink_outlined,
+      BrewTarget.aeroPress => Icons.compress,
+      BrewTarget.moka => Icons.emoji_food_beverage_outlined,
+      BrewTarget.coldBrew => Icons.ac_unit,
       BrewTarget.omni => Icons.all_inclusive,
     };
     return Container(

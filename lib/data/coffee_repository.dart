@@ -4,8 +4,10 @@ import 'package:sqflite/sqflite.dart';
 
 import '../domain/coffee_filter.dart';
 import '../domain/enums.dart';
+import '../domain/equipment.dart';
 import '../domain/models.dart';
 import 'db/filter_query.dart';
+import 'legacy_migration.dart';
 
 /// Aggregated numbers for the Stats screen.
 class LibraryStats {
@@ -59,7 +61,11 @@ class CoffeeRepository {
     final rows = await db.rawQuery('''
       SELECT c.*,
         (SELECT MAX(p.date) FROM purchases p WHERE p.coffee_id = c.id) AS last_purchase,
-        (SELECT COUNT(*) FROM purchases p WHERE p.coffee_id = c.id) AS purchase_count
+        (SELECT COUNT(*) FROM purchases p WHERE p.coffee_id = c.id) AS purchase_count,
+        (SELECT e.name || ' · ' || r.drink FROM recipes r
+           JOIN equipment e ON e.id = r.equipment_id
+           WHERE r.coffee_id = c.id AND r.is_favorite = 1
+           ORDER BY r.updated_at DESC LIMIT 1) AS favorite_recipe
       FROM coffees c
       WHERE ${clause.where}
       ORDER BY ${orderByFor(filter.sort, reversed: filter.sortReversed)}
@@ -73,6 +79,7 @@ class CoffeeRepository {
               ? null
               : DateTime.fromMillisecondsSinceEpoch(r['last_purchase'] as int),
           r['purchase_count'] as int? ?? 0,
+          favoriteRecipe: r['favorite_recipe'] as String?,
         ),
     ];
   }
@@ -109,14 +116,18 @@ class CoffeeRepository {
     if (coffee == null) return null;
     final purchases = await db.query('purchases',
         where: 'coffee_id = ?', whereArgs: [id], orderBy: 'date DESC');
-    final brews = await db
-        .query('brew_settings', where: 'coffee_id = ?', whereArgs: [id]);
+    final recipes = (await db.query('recipes',
+            where: 'coffee_id = ?',
+            whereArgs: [id],
+            orderBy: 'is_favorite DESC, drink COLLATE NOCASE, id'))
+        .map(Recipe.fromRow)
+        .toList();
+    final equipment = {for (final e in await listEquipment()) e.id!: e};
     return CoffeeDetail(
       coffee,
       purchases.map(Purchase.fromRow).toList(),
-      {
-        for (final b in brews.map(BrewSetting.fromRow)) b.drinkType: b,
-      },
+      recipes,
+      equipment,
     );
   }
 
@@ -204,18 +215,91 @@ class CoffeeRepository {
     _notify();
   }
 
-  /// One setting per coffee and drink: replaces any previous one.
-  Future<void> saveBrew(BrewSetting b) async {
-    final row = b.toRow()..remove('id');
-    await db.insert('brew_settings', row,
-        conflictAlgorithm: ConflictAlgorithm.replace);
+  // -------------------------------------------------------------- equipment
+
+  Future<List<Equipment>> listEquipment() async => (await db.query('equipment',
+          orderBy: 'position, name COLLATE NOCASE'))
+      .map(Equipment.fromRow)
+      .toList();
+
+  Future<Equipment?> getEquipment(int id) async {
+    final rows = await db.query('equipment', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Equipment.fromRow(rows.first);
+  }
+
+  Future<int> saveEquipment(Equipment e) async {
+    final int id;
+    if (e.id == null) {
+      id = await db.insert('equipment', e.toRow());
+      e.id = id;
+    } else {
+      id = e.id!;
+      await db.update('equipment', e.toRow(), where: 'id = ?', whereArgs: [id]);
+    }
+    _notify();
+    return id;
+  }
+
+  /// Number of recipes that use a piece of equipment (shown before deleting).
+  Future<int> recipeCountFor(int equipmentId) async {
+    final r = await db.rawQuery(
+        'SELECT COUNT(*) AS n FROM recipes WHERE equipment_id = ?', [equipmentId]);
+    return (r.first['n'] as int?) ?? 0;
+  }
+
+  /// Deletes the equipment and every recipe made with it.
+  Future<void> deleteEquipment(int id) async {
+    await db.delete('equipment', where: 'id = ?', whereArgs: [id]);
     _notify();
   }
 
-  Future<void> deleteBrew(int coffeeId, DrinkType drink) async {
-    await db.delete('brew_settings',
-        where: 'coffee_id = ? AND drink_type = ?',
-        whereArgs: [coffeeId, drink.name]);
+  // ---------------------------------------------------------------- recipes
+
+  Future<int> saveRecipe(Recipe r) async {
+    r.updatedAt = DateTime.now();
+    final int id;
+    if (r.id == null) {
+      id = await db.insert('recipes', r.toRow());
+      r.id = id;
+    } else {
+      id = r.id!;
+      await db.update('recipes', r.toRow(), where: 'id = ?', whereArgs: [id]);
+    }
+    _notify();
+    return id;
+  }
+
+  Future<Recipe?> getRecipe(int id) async {
+    final rows = await db.query('recipes', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : Recipe.fromRow(rows.first);
+  }
+
+  /// Every recipe of every coffee: favourites first, then by coffee name.
+  Future<List<RecipeListItem>> listAllRecipes() async {
+    final rows = await db.rawQuery('''
+      SELECT r.*, c.name AS c_name, c.roaster AS c_roaster, c.photo_path AS c_photo,
+             c.roast_level AS c_roast, c.form AS c_form
+      FROM recipes r JOIN coffees c ON c.id = r.coffee_id
+      ORDER BY r.is_favorite DESC, c.name COLLATE NOCASE, r.drink COLLATE NOCASE, r.id
+    ''');
+    return [
+      for (final r in rows)
+        RecipeListItem(
+          Recipe.fromRow(r),
+          Coffee.fromRow({
+            'id': r['coffee_id'],
+            'name': r['c_name'],
+            'roaster': r['c_roaster'],
+            'photo_path': r['c_photo'],
+            'roast_level': r['c_roast'],
+            'form': r['c_form'],
+          }),
+        ),
+    ];
+  }
+
+  Future<void> deleteRecipe(int id) async {
+    await db.delete('recipes', where: 'id = ?', whereArgs: [id]);
     _notify();
   }
 
@@ -281,12 +365,15 @@ class CoffeeRepository {
         'coffees': await db.query('coffees'),
         'coffee_origins': await db.query('coffee_origins'),
         'purchases': await db.query('purchases'),
-        'brew_settings': await db.query('brew_settings'),
+        'equipment': await db.query('equipment'),
+        'recipes': await db.query('recipes'),
       };
 
-  /// Restores a dump. With [replace] every existing row is deleted first;
-  /// otherwise coffees are added as new rows (ids are remapped) and coffees
-  /// with the same name + roaster as an existing one are skipped.
+  /// Restores a dump. With [replace] every existing row (coffees and
+  /// equipment) is deleted first; otherwise coffees are added as new rows
+  /// (ids are remapped), coffees with the same name + roaster as an existing
+  /// one are skipped and equipment with the same name and type is reused.
+  /// Old v1 dumps with `brew_settings` are converted to Magnifica recipes.
   /// Returns the number of coffees imported.
   Future<int> restoreTables(
     Map<String, List<Map<String, Object?>>> data, {
@@ -295,13 +382,19 @@ class CoffeeRepository {
     var imported = 0;
     await db.transaction((txn) async {
       final existing = <String>{};
+      final existingEquipment = <String, int>{};
       if (replace) {
         await txn.delete('coffees'); // cascades to children
+        await txn.delete('equipment');
       } else {
         for (final r in await txn.query('coffees', columns: ['name', 'roaster'])) {
           existing.add(_dedupeKey(r));
         }
+        for (final r in await txn.query('equipment', columns: ['id', 'name', 'type'])) {
+          existingEquipment[_equipmentKey(r)] = r['id'] as int;
+        }
       }
+
       final idMap = <int, int>{};
       for (final row in data['coffees'] ?? const <Map<String, Object?>>[]) {
         if (!replace && existing.contains(_dedupeKey(row))) continue;
@@ -309,21 +402,55 @@ class CoffeeRepository {
         idMap[(row['id'] as num).toInt()] = await txn.insert('coffees', copy);
         imported++;
       }
-      for (final table in ['coffee_origins', 'purchases', 'brew_settings']) {
+      for (final table in ['coffee_origins', 'purchases']) {
         for (final row in data[table] ?? const <Map<String, Object?>>[]) {
           final newId = idMap[(row['coffee_id'] as num).toInt()];
           if (newId == null) continue;
           final copy = Map<String, Object?>.from(row)
             ..remove('id')
             ..['coffee_id'] = newId;
-          await txn.insert(table, copy,
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          await txn.insert(table, copy);
+        }
+      }
+
+      final eqMap = <int, int>{};
+      for (final row in data['equipment'] ?? const <Map<String, Object?>>[]) {
+        final reuse = existingEquipment[_equipmentKey(row)];
+        eqMap[(row['id'] as num).toInt()] = reuse ??
+            await txn.insert('equipment', Map<String, Object?>.from(row)..remove('id'));
+      }
+      for (final row in data['recipes'] ?? const <Map<String, Object?>>[]) {
+        final coffeeId = idMap[(row['coffee_id'] as num).toInt()];
+        final equipmentId = eqMap[(row['equipment_id'] as num).toInt()];
+        if (coffeeId == null || equipmentId == null) continue;
+        await txn.insert('recipes', Map<String, Object?>.from(row)
+          ..remove('id')
+          ..['coffee_id'] = coffeeId
+          ..['equipment_id'] = equipmentId);
+      }
+
+      // Backups made before equipment existed (Magnifica-only settings).
+      final legacy = [
+        for (final row in data['brew_settings'] ?? const <Map<String, Object?>>[])
+          if (idMap.containsKey((row['coffee_id'] as num).toInt())) row,
+      ];
+      if (legacy.isNotEmpty) {
+        final preset = magnificaStartPreset();
+        final equipmentId = existingEquipment[_equipmentKey(preset.toRow())] ??
+            await txn.insert('equipment', preset.toRow());
+        for (final row in legacy) {
+          final recipe = legacyBrewToRecipeRow(row, equipmentId,
+              coffeeId: idMap[(row['coffee_id'] as num).toInt()]);
+          if (recipe != null) await txn.insert('recipes', recipe);
         }
       }
     });
     _notify();
     return imported;
   }
+
+  static String _equipmentKey(Map<String, Object?> r) =>
+      '${(r['name'] as String? ?? '').trim().toLowerCase()}|${r['type']}';
 
   static String _dedupeKey(Map<String, Object?> r) =>
       '${(r['name'] as String? ?? '').trim().toLowerCase()}|'

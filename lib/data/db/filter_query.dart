@@ -66,6 +66,11 @@ SqlClause buildFilterClause(CoffeeFilter f) {
   inSet('c.process', f.processes.map((e) => e.name));
   inSet('c.form', f.forms.map((e) => e.name));
   inSet('c.roaster', f.roasters);
+  if (f.equipmentIds.isNotEmpty) {
+    conds.add('EXISTS (SELECT 1 FROM recipes r WHERE r.coffee_id = c.id '
+        'AND r.equipment_id IN (${_placeholders(f.equipmentIds.length)}))');
+    args.addAll(f.equipmentIds);
+  }
 
   void range(String col, NumRange<int> r) {
     if (r.min != null) {

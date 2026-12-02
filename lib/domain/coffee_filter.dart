@@ -34,6 +34,7 @@ class CoffeeFilter {
     this.decaf,
     this.composition,
     this.roasters = const {},
+    this.equipmentIds = const {},
     this.favoritesOnly = false,
     this.wouldBuyAgainOnly = false,
     this.sort = SortOption.recent,
@@ -56,6 +57,9 @@ class CoffeeFilter {
   final bool? decaf;
   final Composition? composition;
   final Set<String> roasters;
+
+  /// Coffees with at least one recipe on any of these pieces of equipment.
+  final Set<int> equipmentIds;
   final bool favoritesOnly;
   final bool wouldBuyAgainOnly;
   final SortOption sort;
@@ -80,6 +84,7 @@ class CoffeeFilter {
         decaf != null,
         composition != null,
         roasters.isNotEmpty,
+        equipmentIds.isNotEmpty,
         favoritesOnly,
         wouldBuyAgainOnly,
       ].where((e) => e).length;
@@ -106,6 +111,7 @@ class CoffeeFilter {
     Object? decaf = _keep,
     Object? composition = _keep,
     Set<String>? roasters,
+    Set<int>? equipmentIds,
     bool? favoritesOnly,
     bool? wouldBuyAgainOnly,
     SortOption? sort,
@@ -134,6 +140,7 @@ class CoffeeFilter {
             ? this.composition
             : composition as Composition?,
         roasters: roasters ?? this.roasters,
+        equipmentIds: equipmentIds ?? this.equipmentIds,
         favoritesOnly: favoritesOnly ?? this.favoritesOnly,
         wouldBuyAgainOnly: wouldBuyAgainOnly ?? this.wouldBuyAgainOnly,
         sort: sort ?? this.sort,

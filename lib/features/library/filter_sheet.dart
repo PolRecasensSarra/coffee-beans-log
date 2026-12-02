@@ -138,6 +138,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
   Widget build(BuildContext context) {
     final countries = ref.watch(usedCountriesProvider).value ?? const [];
     final roasters = ref.watch(roastersProvider).value ?? const [];
+    final equipment = ref.watch(equipmentListProvider).value ?? const [];
 
     return DraggableScrollableSheet(
       expand: false,
@@ -248,6 +249,12 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   onChanged: (v) =>
                       setState(() => f = f.copyWith(minAltitude: v?.round())),
                 ),
+                if (equipment.isNotEmpty) ...[
+                  const SectionLabel('Brewed with'),
+                  _chips(equipment.map((e) => e.id!), f.equipmentIds,
+                      (id) => equipment.firstWhere((e) => e.id == id).name,
+                      (s) => setState(() => f = f.copyWith(equipmentIds: s))),
+                ],
                 if (roasters.isNotEmpty) ...[
                   const SectionLabel('Roaster / brand'),
                   _chips(roasters, f.roasters, (e) => e,

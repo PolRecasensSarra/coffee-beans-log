@@ -1,23 +1,39 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../legacy_migration.dart';
+
 /// SQLite schema and opening logic. The [DatabaseFactory] is injectable so
 /// tests can run against an in-memory FFI database.
 class AppDatabase {
-  static const int schemaVersion = 1;
+  /// v1: Magnifica-only brew_settings. v2: user equipment + recipes.
+  static const int schemaVersion = 2;
   static const String fileName = 'remembrew.db';
 
-  static Future<Database> open(DatabaseFactory factory, String path) {
+  /// [legacyGrindMax] is the grinder range the user had configured in v1;
+  /// it is used when old Magnifica settings are migrated to equipment.
+  static Future<Database> open(DatabaseFactory factory, String path,
+      {int legacyGrindMax = 13}) {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-        onCreate: (db, _) => _create(db),
+        onCreate: (db, _) async {
+          await createCoreTables(db);
+          await createEquipmentTables(db);
+        },
+        onUpgrade: (db, from, to) async {
+          if (from < 2) {
+            await createEquipmentTables(db);
+            await migrateBrewSettingsTable(db, grindMax: legacyGrindMax);
+          }
+        },
       ),
     );
   }
 
-  static Future<void> _create(Database db) async {
+  /// Tables shared by every schema version (coffees, origins, purchases).
+  static Future<void> createCoreTables(DatabaseExecutor db) async {
     final batch = db.batch();
     batch.execute('''
       CREATE TABLE coffees (
@@ -84,19 +100,37 @@ class AppDatabase {
         notes TEXT
       )''');
     batch.execute('CREATE INDEX idx_purchases_coffee ON purchases(coffee_id)');
+    await batch.commit(noResult: true);
+  }
+
+  static Future<void> createEquipmentTables(DatabaseExecutor db) async {
+    final batch = db.batch();
     batch.execute('''
-      CREATE TABLE brew_settings (
+      CREATE TABLE equipment (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        grinder TEXT,
+        notes TEXT,
+        params_json TEXT NOT NULL,
+        drinks_json TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0
+      )''');
+    batch.execute('''
+      CREATE TABLE recipes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
-        drink_type TEXT NOT NULL,
-        temperature INTEGER NOT NULL,
-        coffee_amount INTEGER NOT NULL,
-        grind_level INTEGER NOT NULL,
-        volume_ml INTEGER,
+        equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+        drink TEXT NOT NULL,
+        name TEXT,
+        values_json TEXT NOT NULL,
         notes TEXT,
         rating REAL,
-        UNIQUE(coffee_id, drink_type)
+        is_favorite INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
       )''');
+    batch.execute('CREATE INDEX idx_recipes_coffee ON recipes(coffee_id)');
+    batch.execute('CREATE INDEX idx_recipes_equipment ON recipes(equipment_id)');
     await batch.commit(noResult: true);
   }
 }

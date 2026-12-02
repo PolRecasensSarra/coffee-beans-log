@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../../data/remote/lookup_result.dart';
 import '../../domain/countries.dart';
 import '../../domain/enums.dart';
 import '../../domain/models.dart';
+import '../common/form_scaffold.dart';
 import '../common/widgets.dart';
 import 'form_widgets.dart';
 
@@ -93,6 +96,31 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     _regions
       ..clear()
       ..addAll(c.origins.map((o) => TextEditingController(text: o.region ?? '')));
+    _initial = _snapshot();
+  }
+
+  String? _initial;
+
+  /// Everything the user can change, to detect unsaved edits.
+  String _snapshot() {
+    final c = _c;
+    if (c == null) return '';
+    final row = c.toRow()
+      ..remove('created_at')
+      ..remove('updated_at');
+    return jsonEncode([
+      row,
+      [for (final o in c.origins) o.countryCode],
+      [for (final r in _regions) r.text],
+      for (final t in [
+        _name, _roaster, _barcode, _sca, _altMin, _altMax, _varieties, _producer,
+        _harvest, _arabica, _aromaNotes, _flavorNotes, _personal, _price, _weight, _shop,
+      ])
+        t.text,
+      _purchaseDate.millisecondsSinceEpoch,
+      _roastDate?.millisecondsSinceEpoch,
+      _logPurchase,
+    ]);
   }
 
   @override
@@ -225,22 +253,13 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     final df = DateFormat.yMMMd();
     const gap = SizedBox(height: 12);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isNew ? 'New coffee' : 'Edit coffee'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Save'),
-            ),
-          ),
-        ],
-      ),
+    return FormScaffold(
+      title: _isNew ? 'New coffee' : 'Edit coffee',
+      onSave: _save,
+      saving: _saving,
+      // A new coffee prefilled from a lookup counts as "changed": leaving
+      // would lose the imported data.
+      isDirty: () => (_isNew && widget.prefill != null) || _snapshot() != _initial,
       body: Form(
         key: _formKey,
         child: ListView(
@@ -666,7 +685,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
             ],
             const SizedBox(height: 16),
             Text(
-              'Machine settings for each drink can be saved from the coffee sheet after saving.',
+              'After saving, add how you brew it (equipment, drink and settings) from the coffee sheet.',
               style: t.bodySmall,
             ),
           ],
