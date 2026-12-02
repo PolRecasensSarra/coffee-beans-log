@@ -205,6 +205,60 @@ void main() {
     expect(s.topRated.first.name, 'Kieni AA');
   });
 
+  test('spent only adds purchases in the selected currency', () async {
+    final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
+    await repo.savePurchase(Purchase(coffeeId: id, price: 10, currency: 'EUR'));
+    await repo.savePurchase(Purchase(coffeeId: id, price: 12, currency: 'USD'));
+    expect((await repo.stats(currency: 'EUR')).totalSpent, 10);
+    expect((await repo.stats(currency: 'USD')).totalSpent, 12);
+    expect((await repo.stats(currency: 'GBP')).totalSpent, 0);
+    expect((await repo.stats(currency: 'EUR')).purchaseCount, 2);
+  });
+
+  test('removing or retyping a setting clears its values on save', () async {
+    final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
+    final eqId = await repo.saveEquipment(magnificaStartPreset());
+    await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eqId, drink: 'Espresso',
+        values: {'grind': 4, 'volume': 40, 'temperature': 3}));
+    expect(await repo.recipesUsingParam(eqId, 'volume'), 1);
+    expect(await repo.recipesUsingParam(eqId, 'dose'), 0);
+
+    final e = (await repo.getEquipment(eqId))!;
+    e.params.removeWhere((p) => p.key == 'volume');
+    await repo.saveEquipment(e);
+    final values = (await repo.getDetail(id))!.recipes.single.values;
+    expect(values, {'grind': 4, 'temperature': 3});
+  });
+
+  test('grind values keep one decimal and format without trailing zeros', () {
+    final p = magnificaStartPreset().param('grind')!..step = 0.5;
+    expect(p.format(2.5), '2.5');
+    expect(p.format(3), '3');
+    expect(p.format(3.0), '3');
+  });
+
+  test('merge import only stores photos of coffees it inserts', () async {
+    final asked = <Object?>[];
+    final n = await repo.restoreTables({
+      'coffees': [
+        // duplicate of an existing coffee: skipped, no photo written
+        {'id': 1, 'name': 'Kieni AA', 'roaster': 'Nomad', 'form': 'wholeBean',
+         'composition': 'singleOrigin', 'created_at': 0, 'updated_at': 0,
+         'photo_base64': 'AAAA'},
+        {'id': 2, 'name': 'New One', 'roaster': 'Z', 'form': 'wholeBean',
+         'composition': 'singleOrigin', 'created_at': 0, 'updated_at': 0,
+         'photo_base64': 'BBBB'},
+      ],
+    }, replace: false, photoFor: (row) async {
+      asked.add(row['name']);
+      return '/fake/${row['name']}.jpg';
+    });
+    expect(n, 1);
+    expect(asked, ['New One']);
+    final c = (await repo.search(const CoffeeFilter(query: 'new one'))).single.coffee;
+    expect(c.photoPath, '/fake/New One.jpg');
+  });
+
   test('backup round trip: merge skips duplicates, replace restores', () async {
     final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
     final eq = await repo.saveEquipment(magnificaStartPreset());

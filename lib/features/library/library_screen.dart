@@ -72,6 +72,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       trailing: [
                         if (_search.text.isNotEmpty)
                           IconButton(
+                            tooltip: 'Clear search',
                             icon: const Icon(Icons.close),
                             onPressed: () {
                               _search.clear();
@@ -99,7 +100,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
                               child: InputChip(
-                                label: Text('${filter.activeCount} filters'),
+                                label: Text(plural(filter.activeCount, 'filter')),
                                 onDeleted: notifier.clear,
                                 onPressed: () => showFilterSheet(context),
                               ),
@@ -111,7 +112,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                 filter.copyWith(specialty: v ? true : null)),
                           ),
                           _QuickChip(
-                            label: 'Favorites',
+                            label: 'Favourites',
                             selected: filter.favoritesOnly,
                             onTap: (v) => notifier
                                 .update(filter.copyWith(favoritesOnly: v)),
@@ -145,6 +146,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
           ...list.when(
+      skipLoadingOnReload: true,
             data: (items) {
               if (items.isEmpty) {
                 final searching =
@@ -186,17 +188,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     child: Row(
                       children: [
                         Text(
-                          '${items.length} ${items.length == 1 ? 'coffee' : 'coffees'}',
+                          plural(items.length, 'coffee'),
                           style: Theme.of(context)
                               .textTheme
                               .labelLarge
                               ?.copyWith(color: scheme.outline),
                         ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: () => showSortSheet(context),
-                          icon: const Icon(Icons.swap_vert, size: 20),
-                          label: Text(filter.sort.describe(filter.sortReversed)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () => showSortSheet(context),
+                              icon: const Icon(Icons.swap_vert, size: 20),
+                              label: Text(
+                                filter.sort.describe(filter.sortReversed),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),

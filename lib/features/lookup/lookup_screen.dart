@@ -34,7 +34,11 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
   @override
   void initState() {
     super.initState();
-    if (_query.text.isNotEmpty) _search();
+    if (_query.text.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _search();
+      });
+    }
   }
 
   @override
@@ -93,7 +97,8 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
             decoration: InputDecoration(
               hintText: 'Coffee or roaster name',
               prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _search),
+              suffixIcon: IconButton(
+                  tooltip: 'Search', icon: const Icon(Icons.arrow_forward), onPressed: _search),
             ),
           ),
           const SizedBox(height: 8),
@@ -103,7 +108,7 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
               onPressed: () => context.pushReplacement('/add',
                   extra: LookupResult(
                       coffee: Coffee(name: _query.text.trim()),
-                      source: LookupSource.library)),
+                      source: LookupSource.manual)),
               icon: const Icon(Icons.edit_note),
               label: const Text('Not found? Enter it manually'),
             ),

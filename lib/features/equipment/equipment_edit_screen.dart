@@ -102,16 +102,72 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
     }
   }
 
+  /// Recipes with a saved value for [p] (0 for equipment not saved yet).
+  Future<int> _usage(EquipmentParam p) async => _e!.id == null
+      ? 0
+      : ref.read(repositoryProvider).recipesUsingParam(_e!.id!, p.key);
+
+  Future<bool> _confirmLosingValues(
+      {required String title, required String label, required int count}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: Text('$count ${count == 1 ? 'recipe has' : 'recipes have'} a value for '
+            '"$label". Those values will be cleared when you save this equipment.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Continue')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _removeParam(int i) async {
+    final p = _e!.params[i];
+    final n = await _usage(p);
+    if (!mounted) return;
+    if (n > 0 &&
+        !await _confirmLosingValues(title: 'Remove "${p.label}"?', label: p.label, count: n)) {
+      return;
+    }
+    setState(() => _e!.params.removeAt(i));
+  }
+
   Future<void> _editParam([int? index]) async {
     final existing = index == null ? null : _e!.params[index];
-    final result = await pushFormPage<EquipmentParam>(
+    var result = await pushFormPage<EquipmentParam>(
         context, (_) => ParamEditorSheet(param: existing?.copy()));
-    if (result == null) return;
+    if (result == null || !mounted) return;
+    if (existing != null && result.kind != existing.kind) {
+      // Old values do not mean anything with another type of value.
+      final n = await _usage(existing);
+      if (!mounted) return;
+      if (n > 0 &&
+          !await _confirmLosingValues(
+              title: 'Change the type of "${existing.label}"?',
+              label: existing.label,
+              count: n)) {
+        return;
+      }
+      result = EquipmentParam(
+        key: newParamKey(),
+        label: result.label,
+        kind: result.kind,
+        min: result.min,
+        max: result.max,
+        step: result.step,
+        unit: result.unit,
+        options: result.options,
+      );
+    }
+    final updated = result;
     setState(() {
       if (index == null) {
-        _e!.params.add(result);
+        _e!.params.add(updated);
       } else {
-        _e!.params[index] = result;
+        _e!.params[index] = updated;
       }
     });
   }
@@ -211,7 +267,7 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
                       IconButton(
                         tooltip: 'Remove',
                         icon: const Icon(Icons.remove_circle_outline, size: 20),
-                        onPressed: () => setState(() => e.params.removeAt(i)),
+                        onPressed: () => _removeParam(i),
                       ),
                     ]),
                   ),
@@ -280,6 +336,8 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
   late final _options = TextEditingController(text: p.options.join(', '));
   String? _error;
   late final ParamKind _initialKind = p.kind;
+  late num _step = p.step ?? 1;
+  late final num _initialStep = _step;
   late final String _initialText = _texts();
 
   String _texts() => [_label, _min, _max, _unit, _options].map((c) => c.text).join('\u0000');
@@ -289,6 +347,7 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
     super.initState();
     _initialText; // capture the starting state
     _initialKind;
+    _initialStep;
   }
 
   @override
@@ -319,7 +378,7 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
       ..label = label
       ..min = p.kind == ParamKind.level ? 1 : (p.kind == ParamKind.grind ? (min ?? 1) : null)
       ..max = (p.kind == ParamKind.level || p.kind == ParamKind.grind) ? max : null
-      ..step = p.kind == ParamKind.grind ? 1 : p.step
+      ..step = p.kind == ParamKind.grind ? _step : p.step
       ..unit = p.kind == ParamKind.number && _unit.text.trim().isNotEmpty ? _unit.text.trim() : null
       ..options = p.kind == ParamKind.choice
           ? _options.text.split(',').map((o) => o.trim()).where((o) => o.isNotEmpty).toList()
@@ -334,7 +393,8 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
       title: widget.param == null ? 'New setting' : 'Edit setting',
       saveLabel: 'Done',
       onSave: _done,
-      isDirty: () => p.kind != _initialKind || _texts() != _initialText,
+      isDirty: () =>
+          p.kind != _initialKind || _texts() != _initialText || _step != _initialStep,
       body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
           children: [
@@ -362,7 +422,10 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
                   decoration: const InputDecoration(
                       labelText: 'Number of levels', hintText: 'e.g. 3 (shown as 1/3, 2/3, 3/3)'),
                 ),
-              ParamKind.grind => Row(children: [
+              ParamKind.grind => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                  Row(children: [
                   Expanded(
                     child: TextField(
                       controller: _min,
@@ -377,6 +440,20 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(labelText: 'Coarsest'),
                     ),
+                  ),
+                ]),
+                  const SizedBox(height: 16),
+                  const Text('Steps on the dial'),
+                  const SizedBox(height: 6),
+                  SegmentedButton<num>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 1, label: Text('Whole (4)')),
+                      ButtonSegment(value: 0.5, label: Text('Halves (4.5)')),
+                      ButtonSegment(value: 0.1, label: Text('Tenths (4.3)')),
+                    ],
+                    selected: {_step},
+                    onSelectionChanged: (v) => setState(() => _step = v.first),
                   ),
                 ]),
               ParamKind.number => TextField(

@@ -263,7 +263,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 const SectionLabel('Personal'),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Favorites only'),
+                  title: const Text('Favourites only'),
                   value: f.favoritesOnly,
                   onChanged: (v) => setState(() => f = f.copyWith(favoritesOnly: v)),
                 ),
@@ -290,7 +290,7 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   },
                   child: Text(f.activeCount == 0
                       ? 'Show all'
-                      : 'Apply ${f.activeCount} filters'),
+                      : 'Apply ${plural(f.activeCount, 'filter')}'),
                 ),
               ),
             ),

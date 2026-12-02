@@ -20,6 +20,7 @@ class RecipeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(recipeDetailProvider(recipeId));
     return data.when(
+      skipLoadingOnReload: true,
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('$e'))),
       data: (d) => d == null
@@ -51,8 +52,9 @@ class _RecipeView extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    await ref.read(repositoryProvider).deleteRecipe(recipe.id!);
-    if (context.mounted) context.pop();
+    final repo = ref.read(repositoryProvider);
+    context.pop(); // leave first so "Recipe not found" never flashes
+    await repo.deleteRecipe(recipe.id!);
   }
 
   @override
@@ -72,7 +74,7 @@ class _RecipeView extends ConsumerWidget {
         title: Text(recipe.title),
         actions: [
           IconButton(
-            tooltip: recipe.isFavorite ? 'Remove as favourite' : 'Mark as favourite',
+            tooltip: recipe.isFavorite ? 'Remove from favourites' : 'Mark as favourite',
             icon: Icon(recipe.isFavorite ? Icons.bookmark : Icons.bookmark_outline),
             onPressed: () => repo.saveRecipe(recipe.copy()..isFavorite = !recipe.isFavorite),
           ),
@@ -82,7 +84,11 @@ class _RecipeView extends ConsumerWidget {
             onPressed: () async {
               final result =
                   await showRecipeEditor(context, coffeeId: recipe.coffeeId, existing: recipe);
-              if (result == 'deleted' && context.mounted) context.pop();
+              if (result == 'delete' && context.mounted) {
+                final repo = ref.read(repositoryProvider);
+                context.pop();
+                await repo.deleteRecipe(recipe.id!);
+              }
             },
           ),
           PopupMenuButton<String>(

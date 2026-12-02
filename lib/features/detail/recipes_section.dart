@@ -108,7 +108,9 @@ class _RecipeCard extends ConsumerWidget {
                   onSelected: (v) async {
                     final repo = ref.read(repositoryProvider);
                     if (v == 'edit') {
-                      showRecipeEditor(context, coffeeId: recipe.coffeeId, existing: recipe);
+                      final result = await showRecipeEditor(context,
+                          coffeeId: recipe.coffeeId, existing: recipe);
+                      if (result == 'delete') await repo.deleteRecipe(recipe.id!);
                     } else if (v == 'duplicate') {
                       final copy = recipe.copy()
                         ..id = null
@@ -118,14 +120,16 @@ class _RecipeCard extends ConsumerWidget {
                     } else if (v == 'favorite') {
                       await repo.saveRecipe(recipe.copy()..isFavorite = !recipe.isFavorite);
                     } else if (v == 'delete') {
-                      await repo.deleteRecipe(recipe.id!);
+                      if (await confirmDeleteRecipe(context, recipe)) {
+                        await repo.deleteRecipe(recipe.id!);
+                      }
                     }
                   },
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'edit', child: Text('Edit')),
                     PopupMenuItem(
                         value: 'favorite',
-                        child: Text(recipe.isFavorite ? 'Remove as favourite' : 'Mark as favourite')),
+                        child: Text(recipe.isFavorite ? 'Remove from favourites' : 'Mark as favourite')),
                     const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
@@ -216,10 +220,27 @@ class RecipeValueRow extends StatelessWidget {
   }
 }
 
+/// Same confirmation everywhere a recipe can be deleted.
+Future<bool> confirmDeleteRecipe(BuildContext context, Recipe recipe) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Delete recipe?'),
+      content: Text('"${recipe.title}" will be permanently deleted. This cannot be undone.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 // ------------------------------------------------------------------ editor
 
-/// Opens the recipe form full screen. Completes with 'deleted' when the
-/// recipe was deleted from the form.
+/// Opens the recipe form full screen. Completes with 'delete' when the user
+/// confirmed deleting the recipe: the caller deletes it (after leaving any
+/// page that shows it, so nothing flashes "not found").
 Future<String?> showRecipeEditor(BuildContext context,
     {required int coffeeId, Recipe? existing}) {
   return pushFormPage<String>(
@@ -270,9 +291,8 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
         ],
       ),
     );
-    if (ok != true) return;
-    await ref.read(repositoryProvider).deleteRecipe(_r!.id!);
-    if (mounted) Navigator.pop(context, 'deleted');
+    if (ok != true || !mounted) return;
+    Navigator.pop(context, 'delete');
   }
 
   @override
@@ -402,22 +422,41 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
       case ParamKind.grind:
         final min = p.effectiveMin.toDouble();
         final max = p.effectiveMax.toDouble();
+        // Grind dials can have half or tenth steps (max one decimal).
+        final step = p.kind == ParamKind.grind ? (p.step ?? 1).toDouble() : 1.0;
+        num snap(double x) {
+          final s = ((x - min) / step).round() * step + min;
+          final rounded = double.parse(s.clamp(min, max).toStringAsFixed(1));
+          return rounded == rounded.roundToDouble() ? rounded.round() : rounded;
+        }
+
         final v = value is num ? value.toDouble().clamp(min, max) : null;
+        void set(double x) => setState(() => r.values[p.key] = snap(x));
         return labelled(
           Row(children: [
+            IconButton(
+              tooltip: 'Lower ${p.label.toLowerCase()}',
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: () => set((v ?? min) - step),
+            ),
             Expanded(
               child: Slider(
                 value: v ?? min,
                 min: min,
                 max: max,
-                divisions: (max - min).round().clamp(1, 200),
-                label: v == null ? 'Not set' : v.round().toString(),
-                onChanged: (x) => setState(() => r.values[p.key] = x.round()),
+                divisions: ((max - min) / step).round().clamp(1, 400),
+                label: v == null ? 'Not set' : p.format(v),
+                onChanged: set,
               ),
             ),
+            IconButton(
+              tooltip: 'Raise ${p.label.toLowerCase()}',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => set((v ?? min) + step),
+            ),
             SizedBox(
-              width: 56,
-              child: Text(v == null ? 'Not set' : '${v.round()}',
+              width: 52,
+              child: Text(v == null ? '–' : p.format(v),
                   textAlign: TextAlign.right, style: t.titleMedium),
             ),
           ]),

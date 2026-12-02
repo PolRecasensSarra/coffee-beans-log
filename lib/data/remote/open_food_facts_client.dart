@@ -39,8 +39,13 @@ class OpenFoodFactsClient {
     if (res.statusCode != 200) {
       throw LookupException('Open Food Facts error (${res.statusCode}).');
     }
-    final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    if (json['status'] != 1 || json['product'] == null) return null;
+    final Map<String, dynamic> json;
+    try {
+      json = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw LookupException('Open Food Facts sent an unexpected answer.');
+    }
+    if (json['status'] != 1 || json['product'] is! Map<String, dynamic>) return null;
     return parseProduct(json['product'] as Map<String, dynamic>,
         barcode: barcode.trim());
   }

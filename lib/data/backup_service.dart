@@ -73,22 +73,25 @@ class BackupService {
             Map<String, Object?>.from(r as Map),
         ];
 
-    final coffees = table('coffees');
-    for (final row in coffees) {
-      final b64 = row.remove('photo_base64') as String?;
-      final ext = row.remove('photo_ext') as String? ?? '.jpg';
-      row['photo_path'] = b64 == null
-          ? null
-          : await PhotoStorage.saveBytes(base64Decode(b64), ext: ext);
-    }
-    return repo.restoreTables({
-      'coffees': coffees,
+    final oldPhotos = replace ? await repo.photoPaths() : const <String>[];
+    final imported = await repo.restoreTables({
+      'coffees': table('coffees'),
       'coffee_origins': table('coffee_origins'),
       'purchases': table('purchases'),
       'equipment': table('equipment'),
       'recipes': table('recipes'),
       // Present only in version 1 backups (Magnifica-only settings).
       'brew_settings': table('brew_settings'),
-    }, replace: replace);
+    }, replace: replace, photoFor: (row) async {
+      final b64 = row['photo_base64'] as String?;
+      if (b64 == null) return null;
+      return PhotoStorage.saveBytes(base64Decode(b64),
+          ext: row['photo_ext'] as String? ?? '.jpg');
+    });
+    // The replaced coffees are gone: remove their photo files too.
+    for (final p in oldPhotos) {
+      await PhotoStorage.delete(p);
+    }
+    return imported;
   }
 }

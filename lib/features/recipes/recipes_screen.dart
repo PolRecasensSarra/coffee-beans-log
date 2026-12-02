@@ -47,6 +47,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Recipes')),
       body: recipes.when(
+      skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (all) {
@@ -88,6 +89,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
+                          tooltip: 'Clear search',
                           icon: const Icon(Icons.close),
                           onPressed: () => setState(_search.clear),
                         ),
@@ -126,7 +128,7 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${items.length} ${items.length == 1 ? 'recipe' : 'recipes'}',
+                plural(items.length, 'recipe'),
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(color: scheme.outline),
               ),
               if (items.isEmpty)

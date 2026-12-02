@@ -20,6 +20,7 @@ class StatsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Stats')),
       body: stats.when(
+      skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (s) => s.coffeeCount == 0
@@ -46,13 +47,17 @@ class _StatsBody extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
         const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 2,
+        GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.7,
+          // Fixed height that grows with the system font size, so tiles
+          // never clip on narrow phones (360 dp) or with large text.
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            mainAxisExtent: 52 + MediaQuery.textScalerOf(context).scale(52),
+          ),
           children: [
             _StatTile(label: 'Coffees', value: '${s.coffeeCount}', icon: Icons.coffee),
             _StatTile(
@@ -61,7 +66,10 @@ class _StatsBody extends StatelessWidget {
                 icon: Icons.workspace_premium_outlined),
             _StatTile(
                 label: 'Purchases', value: '${s.purchaseCount}', icon: Icons.shopping_bag_outlined),
-            _StatTile(label: 'Spent', value: money.format(s.totalSpent), icon: Icons.payments_outlined),
+            _StatTile(
+                label: 'Spent ($currency)',
+                value: money.format(s.totalSpent),
+                icon: Icons.payments_outlined),
             _StatTile(
                 label: 'Coffee bought',
                 value: '${s.totalKg.toStringAsFixed(s.totalKg < 10 ? 2 : 1)} kg',
@@ -132,15 +140,20 @@ class _StatTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.max,
           children: [
             Icon(icon, color: scheme.primary, size: 20),
+            const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Text(value,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
             ),
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium),
           ],
         ),
       ),

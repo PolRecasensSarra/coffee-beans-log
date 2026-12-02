@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 
 import '../../core/providers.dart';
 import '../../core/theme.dart';
-import '../../data/photo_storage.dart';
 import '../../domain/countries.dart';
 import '../../domain/enums.dart';
 import '../../domain/models.dart';
@@ -42,6 +41,7 @@ class _CoffeeDetailScreenState extends ConsumerState<CoffeeDetailScreen> {
   Widget build(BuildContext context) {
     final detail = ref.watch(coffeeDetailProvider(widget.coffeeId));
     return detail.when(
+      skipLoadingOnReload: true,
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('$e'))),
       data: (d) => d == null
@@ -56,26 +56,6 @@ class _CoffeeDetailScreenState extends ConsumerState<CoffeeDetailScreen> {
 class _DetailView extends ConsumerWidget {
   const _DetailView({required this.detail});
   final CoffeeDetail detail;
-
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    final c = detail.coffee;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Delete coffee?'),
-        content: Text(
-            '"${c.name}" will be permanently deleted with its purchases and machine settings. This cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    await ref.read(repositoryProvider).deleteCoffee(c.id!);
-    await PhotoStorage.delete(c.photoPath);
-    if (context.mounted) context.pop();
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,7 +75,7 @@ class _DetailView extends ConsumerWidget {
             expandedHeight: 300,
             actions: [
               IconButton(
-                tooltip: c.isFavorite ? 'Remove favorite' : 'Add favorite',
+                tooltip: c.isFavorite ? 'Remove from favourites' : 'Add to favourites',
                 icon: Icon(c.isFavorite ? Icons.favorite : Icons.favorite_border),
                 onPressed: () => repo.setFavorite(c.id!, !c.isFavorite),
               ),
@@ -103,14 +83,6 @@ class _DetailView extends ConsumerWidget {
                 tooltip: 'Edit',
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () => context.push('/coffee/${c.id}/edit'),
-              ),
-              PopupMenuButton<String>(
-                onSelected: (v) {
-                  if (v == 'delete') _delete(context, ref);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'delete', child: Text('Delete coffee')),
-                ],
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(

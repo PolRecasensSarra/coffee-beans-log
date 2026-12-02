@@ -77,8 +77,8 @@ class CoffeeCard extends StatelessWidget {
                     Row(
                       children: [
                         if (c.roastLevel != null)
-                          SizedBox(width: 70, child: RoastBar(level: c.roastLevel, height: 5)),
-                        if (c.roastLevel != null) const SizedBox(width: 10),
+                          SizedBox(width: 56, child: RoastBar(level: c.roastLevel, height: 5)),
+                        if (c.roastLevel != null) const SizedBox(width: 8),
                         if (c.scaScore != null) ...[
                           ScaBadge(score: c.scaScore!),
                           const SizedBox(width: 8),
@@ -87,8 +87,16 @@ class CoffeeCard extends StatelessWidget {
                               style: t.labelSmall?.copyWith(color: scheme.tertiary)),
                           const SizedBox(width: 8),
                         ],
-                        const Spacer(),
-                        if (c.rating != null) RatingStars(rating: c.rating, size: 14),
+                        // Takes the remaining width; the stars shrink instead of
+                        // overflowing on narrow phones.
+                        if (c.rating != null)
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: RatingStars(rating: c.rating, size: 14),
+                            ),
+                          ),
                       ],
                     ),
                   ],

@@ -21,6 +21,7 @@ class EquipmentListScreen extends ConsumerWidget {
         label: const Text('Add equipment'),
       ),
       body: list.when(
+      skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('$e')),
         data: (items) => items.isEmpty
@@ -48,8 +49,8 @@ class EquipmentListScreen extends ConsumerWidget {
                           title: Text(e.name),
                           subtitle: Text([
                             e.type.label,
-                            '${e.params.length} settings',
-                            '${e.drinks.length} drinks',
+                            plural(e.params.length, 'setting'),
+                            plural(e.drinks.length, 'drink'),
                             if ((e.grinder ?? '').isNotEmpty) 'Grinder: ${e.grinder}',
                           ].join(' · ')),
                           trailing: const Icon(Icons.chevron_right),

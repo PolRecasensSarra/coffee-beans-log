@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -227,6 +228,8 @@ class CoffeeRepository {
     return rows.isEmpty ? null : Equipment.fromRow(rows.first);
   }
 
+  /// Saves the equipment. Values that recipes hold for settings that no
+  /// longer exist (removed, or recreated with another type) are cleared.
   Future<int> saveEquipment(Equipment e) async {
     final int id;
     if (e.id == null) {
@@ -234,10 +237,33 @@ class CoffeeRepository {
       e.id = id;
     } else {
       id = e.id!;
-      await db.update('equipment', e.toRow(), where: 'id = ?', whereArgs: [id]);
+      await db.transaction((txn) async {
+        await txn.update('equipment', e.toRow(), where: 'id = ?', whereArgs: [id]);
+        final keys = {for (final p in e.params) p.key};
+        final rows = await txn.query('recipes', where: 'equipment_id = ?', whereArgs: [id]);
+        for (final row in rows) {
+          final r = Recipe.fromRow(row);
+          final before = r.values.length;
+          r.values.removeWhere((k, _) => !keys.contains(k));
+          if (r.values.length != before) {
+            await txn.update('recipes', {'values_json': jsonEncode(r.values)},
+                where: 'id = ?', whereArgs: [r.id]);
+          }
+        }
+      });
     }
     _notify();
     return id;
+  }
+
+  /// How many recipes of [equipmentId] have a value for the setting [key].
+  Future<int> recipesUsingParam(int equipmentId, String key) async {
+    final rows = await db.query('recipes',
+        columns: ['values_json'], where: 'equipment_id = ?', whereArgs: [equipmentId]);
+    return rows.where((r) {
+      final v = (jsonDecode(r['values_json'] as String? ?? '{}') as Map)[key];
+      return v != null && '$v'.isNotEmpty;
+    }).length;
   }
 
   /// Number of recipes that use a piece of equipment (shown before deleting).
@@ -305,13 +331,17 @@ class CoffeeRepository {
 
   // ------------------------------------------------------------------ stats
 
-  Future<LibraryStats> stats() async {
+  /// [currency]: "Spent" only adds purchases made in this currency
+  /// (amounts in other currencies cannot be summed meaningfully).
+  Future<LibraryStats> stats({String currency = 'EUR'}) async {
     int count(List<Map<String, Object?>> r) => (r.first.values.first as int?) ?? 0;
     final coffeeCount = count(await db.rawQuery('SELECT COUNT(*) FROM coffees'));
     final specialty = count(await db
         .rawQuery('SELECT COUNT(*) FROM coffees WHERE is_specialty = 1'));
     final purchaseRow = (await db.rawQuery(
-            'SELECT COUNT(*) AS n, SUM(price) AS spent, SUM(weight_g) AS grams FROM purchases'))
+            'SELECT COUNT(*) AS n, SUM(weight_g) AS grams, '
+            'SUM(CASE WHEN currency = ? THEN price END) AS spent FROM purchases',
+            [currency]))
         .first;
     final avg = (await db.rawQuery(
             'SELECT AVG(rating) AS a FROM coffees WHERE rating IS NOT NULL'))
@@ -375,9 +405,13 @@ class CoffeeRepository {
   /// one are skipped and equipment with the same name and type is reused.
   /// Old v1 dumps with `brew_settings` are converted to Magnifica recipes.
   /// Returns the number of coffees imported.
+  ///
+  /// [photoFor] is called only for coffees that are actually inserted, so
+  /// photos of skipped duplicates are never written to disk.
   Future<int> restoreTables(
     Map<String, List<Map<String, Object?>>> data, {
     required bool replace,
+    Future<String?> Function(Map<String, Object?> row)? photoFor,
   }) async {
     var imported = 0;
     await db.transaction((txn) async {
@@ -398,7 +432,11 @@ class CoffeeRepository {
       final idMap = <int, int>{};
       for (final row in data['coffees'] ?? const <Map<String, Object?>>[]) {
         if (!replace && existing.contains(_dedupeKey(row))) continue;
-        final copy = Map<String, Object?>.from(row)..remove('id');
+        final copy = Map<String, Object?>.from(row)
+          ..remove('id')
+          ..remove('photo_base64')
+          ..remove('photo_ext');
+        if (photoFor != null) copy['photo_path'] = await photoFor(row);
         idMap[(row['id'] as num).toInt()] = await txn.insert('coffees', copy);
         imported++;
       }
@@ -448,6 +486,13 @@ class CoffeeRepository {
     _notify();
     return imported;
   }
+
+  /// Paths of every coffee photo (used to clean up after a "replace" import).
+  Future<List<String>> photoPaths() async => [
+        for (final r in await db.query('coffees',
+            columns: ['photo_path'], where: 'photo_path IS NOT NULL'))
+          r['photo_path'] as String,
+      ];
 
   static String _equipmentKey(Map<String, Object?> r) =>
       '${(r['name'] as String? ?? '').trim().toLowerCase()}|${r['type']}';
