@@ -2,7 +2,22 @@
 
 Ideas agreed for later. Nothing here is built yet.
 
-## 1. Read the bag label with the camera (OCR)
+## Pro plan (paid)
+
+Remembrew will have a paid Pro plan. The core library stays free.
+
+For now the only Pro feature is reading the bag label with the camera (OCR), see [section 1](#1-read-the-bag-label-with-the-camera-ocr--pro). More Pro features will be added later. Nothing else is decided yet.
+
+Open questions to decide later:
+
+- Pricing model: one-time purchase or subscription?
+- How purchases are handled on Android (Google Play Billing).
+- Whether there is a free trial.
+- What happens to Pro data if the plan ends. Proposed: the data stays readable; only the Pro feature stops.
+
+## 1. Read the bag label with the camera (OCR) — Pro
+
+This is a Pro feature (part of the Pro plan).
 
 **Goal:** point the camera at the back of a bag and get the coffee sheet filled in (origin, region, altitude, process, variety, roast date, tasting notes…), so adding a specialty coffee takes seconds instead of typing every field.
 
