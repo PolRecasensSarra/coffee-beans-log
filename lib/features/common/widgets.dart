@@ -442,8 +442,33 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-void showSnack(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+/// Short feedback at the bottom of the screen. Replaces any message already
+/// showing and always auto-dismisses after 4 s, even when it has an action.
+void showAppMessage(
+  BuildContext context,
+  String message, {
+  IconData? icon,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+  final iconColor = Theme.of(context).colorScheme.onInverseSurface;
+  messenger.showSnackBar(SnackBar(
+    content: Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 20, color: iconColor),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    ),
+    duration: const Duration(seconds: 4),
+    persist: false,
+    action: actionLabel == null || onAction == null
+        ? null
+        : SnackBarAction(label: actionLabel, onPressed: onAction),
+  ));
 }

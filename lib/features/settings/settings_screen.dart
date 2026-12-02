@@ -22,7 +22,7 @@ class SettingsScreen extends ConsumerWidget {
         subject: 'Remembrew backup',
       ));
     } catch (e) {
-      if (context.mounted) showSnack(context, 'Export failed: $e');
+      if (context.mounted) showAppMessage(context, 'Export failed: $e', icon: Icons.error_outline);
     }
   }
 
@@ -47,11 +47,11 @@ class SettingsScreen extends ConsumerWidget {
     try {
       final bytes = await picked.readAsBytes();
       final n = await ref.read(backupServiceProvider).restore(bytes, replace: replace);
-      if (context.mounted) showSnack(context, 'Imported ${plural(n, 'coffee')}');
+      if (context.mounted) showAppMessage(context, 'Imported ${plural(n, 'coffee')}', icon: Icons.check_circle_outline);
     } on FormatException catch (e) {
-      if (context.mounted) showSnack(context, e.message);
+      if (context.mounted) showAppMessage(context, e.message, icon: Icons.error_outline);
     } catch (e) {
-      if (context.mounted) showSnack(context, 'Import failed: $e');
+      if (context.mounted) showAppMessage(context, 'Import failed: $e', icon: Icons.error_outline);
     }
   }
 
@@ -138,8 +138,9 @@ class SettingsScreen extends ConsumerWidget {
                       : (v) async {
                           if (v && !await FreshnessNotifications.requestPermission()) {
                             if (context.mounted) {
-                              showSnack(context,
-                                  'Notifications are blocked. Allow them in Android settings.');
+                              showAppMessage(context,
+                                  'Notifications are blocked. Allow them in Android settings.',
+                                  icon: Icons.notifications_off_outlined);
                             }
                             return;
                           }

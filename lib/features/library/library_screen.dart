@@ -34,7 +34,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       } else if (picked.length < 2) {
         picked.add(id);
       } else {
-        showSnack(context, 'You can compare two coffees at a time');
+        showAppMessage(context, 'You can compare two coffees at a time', icon: Icons.info_outline);
       }
       _compare = picked;
     });

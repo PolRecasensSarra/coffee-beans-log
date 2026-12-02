@@ -333,16 +333,14 @@ class _BagSection extends ConsumerWidget {
             final updated = Purchase.fromRow(latest.toRow())..finishedDate = DateTime.now();
             await repo.savePurchase(updated);
             if (!context.mounted) return;
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(
-                content: const Text('Bag finished: it left "On my shelf"'),
-                action: SnackBarAction(
-                  label: 'Undo',
-                  onPressed: () =>
-                      repo.savePurchase(Purchase.fromRow(latest.toRow())..finishedDate = null),
-                ),
-              ));
+            showAppMessage(
+              context,
+              'Bag finished — moved off your shelf',
+              icon: Icons.check_circle_outline,
+              actionLabel: 'Undo',
+              onAction: () =>
+                  repo.savePurchase(Purchase.fromRow(latest.toRow())..finishedDate = null),
+            );
           },
           icon: const Icon(Icons.check_circle_outline, size: 18),
           label: const Text('Mark as finished'),

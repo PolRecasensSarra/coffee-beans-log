@@ -572,7 +572,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                         // Stays visibly selected (not greyed out) when the score
                         // makes it specialty; tapping then just explains why.
                         onSelected: (v) => scoredSpecialty
-                            ? showSnack(context, 'A score of 80 or more is always specialty')
+                            ? showAppMessage(context, 'A score of 80 or more is always specialty', icon: Icons.info_outline)
                             : setState(() => c.isSpecialty = v),
                       ),
                     ),
