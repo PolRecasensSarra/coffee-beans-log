@@ -251,6 +251,7 @@ class _QuickChip extends StatelessWidget {
 void showAddCoffeeSheet(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: Column(
