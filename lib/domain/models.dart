@@ -1,0 +1,380 @@
+import 'dart:convert';
+
+import 'enums.dart';
+
+List<String> _decodeList(Object? raw) {
+  if (raw == null || raw is! String || raw.isEmpty) return [];
+  try {
+    return (jsonDecode(raw) as List).map((e) => e.toString()).toList();
+  } catch (_) {
+    return [];
+  }
+}
+
+int? _toInt(Object? v) => v == null ? null : (v as num).toInt();
+double? _toDouble(Object? v) => v == null ? null : (v as num).toDouble();
+bool _toBool(Object? v) => v == 1 || v == true;
+bool? _toNullableBool(Object? v) => v == null ? null : _toBool(v);
+int? _fromNullableBool(bool? v) => v == null ? null : (v ? 1 : 0);
+DateTime? _toDate(Object? v) =>
+    v == null ? null : DateTime.fromMillisecondsSinceEpoch(_toInt(v)!);
+
+class Origin {
+  Origin({required this.countryCode, this.region});
+
+  String countryCode;
+  String? region;
+
+  Map<String, Object?> toRow(int coffeeId, int position) => {
+        'coffee_id': coffeeId,
+        'country_code': countryCode,
+        'region': region,
+        'position': position,
+      };
+
+  factory Origin.fromRow(Map<String, Object?> r) => Origin(
+        countryCode: r['country_code'] as String,
+        region: r['region'] as String?,
+      );
+}
+
+/// A coffee (one product / bag reference) in the personal library.
+class Coffee {
+  Coffee({
+    this.id,
+    this.name = '',
+    this.roaster,
+    this.barcode,
+    this.form = CoffeeForm.wholeBean,
+    this.photoPath,
+    this.isFavorite = false,
+    this.isSpecialty = false,
+    this.scaScore,
+    this.roastLevel,
+    this.process,
+    this.altitudeMin,
+    this.altitudeMax,
+    this.varieties,
+    this.species,
+    this.arabicaPercent,
+    this.composition = Composition.singleOrigin,
+    this.isDecaf = false,
+    this.producer,
+    this.harvest,
+    Set<BrewTarget>? bestFor,
+    List<String>? roasterNotes,
+    this.rating,
+    List<String>? aromaTags,
+    this.aromaNotes,
+    List<String>? flavorTags,
+    this.flavorNotes,
+    this.acidity,
+    this.body,
+    this.sweetness,
+    this.bitterness,
+    this.aftertaste,
+    this.personalNotes,
+    this.wouldBuyAgain,
+    this.sourceUrl,
+    List<Origin>? origins,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  })  : bestFor = bestFor ?? {},
+        roasterNotes = roasterNotes ?? [],
+        aromaTags = aromaTags ?? [],
+        flavorTags = flavorTags ?? [],
+        origins = origins ?? [],
+        createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now();
+
+  int? id;
+  String name;
+  String? roaster;
+  String? barcode;
+  CoffeeForm form;
+  String? photoPath;
+  bool isFavorite;
+
+  // Specialty / origin profile
+  bool isSpecialty;
+  double? scaScore;
+  RoastLevel? roastLevel;
+  ProcessMethod? process;
+  int? altitudeMin;
+  int? altitudeMax;
+  String? varieties;
+  Species? species;
+  int? arabicaPercent;
+  Composition composition;
+  bool isDecaf;
+  String? producer;
+  String? harvest;
+  Set<BrewTarget> bestFor;
+  List<String> roasterNotes;
+  List<Origin> origins;
+
+  // My tasting (1..5 scales)
+  double? rating;
+  List<String> aromaTags;
+  String? aromaNotes;
+  List<String> flavorTags;
+  String? flavorNotes;
+  int? acidity;
+  int? body;
+  int? sweetness;
+  int? bitterness;
+  int? aftertaste;
+  String? personalNotes;
+  bool? wouldBuyAgain;
+
+  /// Link to the public record this coffee was imported from (e.g. coffeeDB).
+  String? sourceUrl;
+  DateTime createdAt;
+  DateTime updatedAt;
+
+  String get displayRoaster => (roaster == null || roaster!.isEmpty)
+      ? 'Unknown roaster'
+      : roaster!;
+
+  String? get altitudeLabel {
+    if (altitudeMin == null && altitudeMax == null) return null;
+    if (altitudeMin != null &&
+        altitudeMax != null &&
+        altitudeMin != altitudeMax) {
+      return '$altitudeMin–$altitudeMax masl';
+    }
+    return '${altitudeMin ?? altitudeMax} masl';
+  }
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'name': name.trim(),
+        'roaster': roaster?.trim(),
+        'barcode': barcode?.trim(),
+        'form': form.name,
+        'photo_path': photoPath,
+        'is_favorite': isFavorite ? 1 : 0,
+        'is_specialty': isSpecialty ? 1 : 0,
+        'sca_score': scaScore,
+        'roast_level': roastLevel?.name,
+        'process': process?.name,
+        'altitude_min': altitudeMin,
+        'altitude_max': altitudeMax,
+        'varieties': varieties,
+        'species': species?.name,
+        'arabica_percent': arabicaPercent,
+        'composition': composition.name,
+        'is_decaf': isDecaf ? 1 : 0,
+        'producer': producer,
+        'harvest': harvest,
+        'best_for': bestFor.map((e) => e.name).join(','),
+        'roaster_notes': jsonEncode(roasterNotes),
+        'rating': rating,
+        'aroma_tags': jsonEncode(aromaTags),
+        'aroma_notes': aromaNotes,
+        'flavor_tags': jsonEncode(flavorTags),
+        'flavor_notes': flavorNotes,
+        'acidity': acidity,
+        'body': body,
+        'sweetness': sweetness,
+        'bitterness': bitterness,
+        'aftertaste': aftertaste,
+        'personal_notes': personalNotes,
+        'would_buy_again': _fromNullableBool(wouldBuyAgain),
+        'source_url': sourceUrl,
+        'created_at': createdAt.millisecondsSinceEpoch,
+        'updated_at': updatedAt.millisecondsSinceEpoch,
+      };
+
+  factory Coffee.fromRow(Map<String, Object?> r, {List<Origin>? origins}) {
+    final bestForRaw = (r['best_for'] as String?) ?? '';
+    return Coffee(
+      id: _toInt(r['id']),
+      name: r['name'] as String? ?? '',
+      roaster: r['roaster'] as String?,
+      barcode: r['barcode'] as String?,
+      form: enumByName(
+          CoffeeForm.values, r['form'] as String?, CoffeeForm.wholeBean),
+      photoPath: r['photo_path'] as String?,
+      isFavorite: _toBool(r['is_favorite']),
+      isSpecialty: _toBool(r['is_specialty']),
+      scaScore: _toDouble(r['sca_score']),
+      roastLevel: r['roast_level'] == null
+          ? null
+          : enumByName(RoastLevel.values, r['roast_level'] as String?,
+              RoastLevel.medium),
+      process: r['process'] == null
+          ? null
+          : enumByName(ProcessMethod.values, r['process'] as String?,
+              ProcessMethod.other),
+      altitudeMin: _toInt(r['altitude_min']),
+      altitudeMax: _toInt(r['altitude_max']),
+      varieties: r['varieties'] as String?,
+      species: r['species'] == null
+          ? null
+          : enumByName(
+              Species.values, r['species'] as String?, Species.other),
+      arabicaPercent: _toInt(r['arabica_percent']),
+      composition: enumByName(Composition.values, r['composition'] as String?,
+          Composition.singleOrigin),
+      isDecaf: _toBool(r['is_decaf']),
+      producer: r['producer'] as String?,
+      harvest: r['harvest'] as String?,
+      bestFor: {
+        for (final n in bestForRaw.split(','))
+          if (n.isNotEmpty)
+            enumByName(BrewTarget.values, n, BrewTarget.omni),
+      },
+      roasterNotes: _decodeList(r['roaster_notes']),
+      rating: _toDouble(r['rating']),
+      aromaTags: _decodeList(r['aroma_tags']),
+      aromaNotes: r['aroma_notes'] as String?,
+      flavorTags: _decodeList(r['flavor_tags']),
+      flavorNotes: r['flavor_notes'] as String?,
+      acidity: _toInt(r['acidity']),
+      body: _toInt(r['body']),
+      sweetness: _toInt(r['sweetness']),
+      bitterness: _toInt(r['bitterness']),
+      aftertaste: _toInt(r['aftertaste']),
+      personalNotes: r['personal_notes'] as String?,
+      wouldBuyAgain: _toNullableBool(r['would_buy_again']),
+      sourceUrl: r['source_url'] as String?,
+      origins: origins,
+      createdAt: _toDate(r['created_at']),
+      updatedAt: _toDate(r['updated_at']),
+    );
+  }
+
+  /// Deep copy (used by the edit form so cancelling does not mutate state).
+  Coffee copy() => Coffee.fromRow(
+        toRow(),
+        origins: [
+          for (final o in origins)
+            Origin(countryCode: o.countryCode, region: o.region),
+        ],
+      );
+}
+
+class Purchase {
+  Purchase({
+    this.id,
+    required this.coffeeId,
+    DateTime? date,
+    this.price,
+    this.currency = 'EUR',
+    this.weightG,
+    this.shop,
+    this.roastDate,
+    this.openedDate,
+    this.notes,
+  }) : date = date ?? DateTime.now();
+
+  int? id;
+  int coffeeId;
+  DateTime date;
+  double? price;
+  String currency;
+  int? weightG;
+  String? shop;
+  DateTime? roastDate;
+  DateTime? openedDate;
+  String? notes;
+
+  /// Price per kilogram, when both price and weight are known.
+  double? get pricePerKg =>
+      (price != null && weightG != null && weightG! > 0)
+          ? price! / weightG! * 1000
+          : null;
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'coffee_id': coffeeId,
+        'date': date.millisecondsSinceEpoch,
+        'price': price,
+        'currency': currency,
+        'weight_g': weightG,
+        'shop': shop,
+        'roast_date': roastDate?.millisecondsSinceEpoch,
+        'opened_date': openedDate?.millisecondsSinceEpoch,
+        'notes': notes,
+      };
+
+  factory Purchase.fromRow(Map<String, Object?> r) => Purchase(
+        id: _toInt(r['id']),
+        coffeeId: _toInt(r['coffee_id'])!,
+        date: _toDate(r['date']),
+        price: _toDouble(r['price']),
+        currency: r['currency'] as String? ?? 'EUR',
+        weightG: _toInt(r['weight_g']),
+        shop: r['shop'] as String?,
+        roastDate: _toDate(r['roast_date']),
+        openedDate: _toDate(r['opened_date']),
+        notes: r['notes'] as String?,
+      );
+}
+
+/// Machine settings of the De'Longhi Magnifica Start for one drink.
+class BrewSetting {
+  BrewSetting({
+    this.id,
+    required this.coffeeId,
+    required this.drinkType,
+    this.temperature = 2,
+    this.coffeeAmount = 2,
+    this.grindLevel = 5,
+    this.volumeMl,
+    this.notes,
+    this.rating,
+  });
+
+  int? id;
+  int coffeeId;
+  DrinkType drinkType;
+  int temperature;
+  int coffeeAmount;
+  int grindLevel;
+  int? volumeMl;
+  String? notes;
+  double? rating;
+
+  Map<String, Object?> toRow() => {
+        if (id != null) 'id': id,
+        'coffee_id': coffeeId,
+        'drink_type': drinkType.name,
+        'temperature': temperature,
+        'coffee_amount': coffeeAmount,
+        'grind_level': grindLevel,
+        'volume_ml': volumeMl,
+        'notes': notes,
+        'rating': rating,
+      };
+
+  factory BrewSetting.fromRow(Map<String, Object?> r) => BrewSetting(
+        id: _toInt(r['id']),
+        coffeeId: _toInt(r['coffee_id'])!,
+        drinkType: enumByName(
+            DrinkType.values, r['drink_type'] as String?, DrinkType.espresso),
+        temperature: _toInt(r['temperature']) ?? 2,
+        coffeeAmount: _toInt(r['coffee_amount']) ?? 2,
+        grindLevel: _toInt(r['grind_level']) ?? 5,
+        volumeMl: _toInt(r['volume_ml']),
+        notes: r['notes'] as String?,
+        rating: _toDouble(r['rating']),
+      );
+}
+
+/// A coffee with everything attached, used by the detail screen.
+class CoffeeDetail {
+  CoffeeDetail(this.coffee, this.purchases, this.brews);
+  final Coffee coffee;
+  final List<Purchase> purchases;
+  final Map<DrinkType, BrewSetting> brews;
+}
+
+/// A coffee as shown in the library list.
+class CoffeeListItem {
+  CoffeeListItem(this.coffee, this.lastPurchase, this.purchaseCount);
+  final Coffee coffee;
+  final DateTime? lastPurchase;
+  final int purchaseCount;
+}

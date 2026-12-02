@@ -1,0 +1,522 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../data/photo_storage.dart';
+import '../../domain/countries.dart';
+import '../../domain/enums.dart';
+import '../../domain/models.dart';
+import '../common/widgets.dart';
+import 'brew_settings_section.dart';
+import 'purchase_sheet.dart';
+import 'sensory_radar.dart';
+
+class CoffeeDetailScreen extends ConsumerStatefulWidget {
+  const CoffeeDetailScreen({super.key, required this.coffeeId, this.openPurchase = false});
+  final int coffeeId;
+
+  /// Opens the "new purchase" sheet right away (used after a re-scan).
+  final bool openPurchase;
+
+  @override
+  ConsumerState<CoffeeDetailScreen> createState() => _CoffeeDetailScreenState();
+}
+
+class _CoffeeDetailScreenState extends ConsumerState<CoffeeDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openPurchase) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showPurchaseSheet(context, coffeeId: widget.coffeeId);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(coffeeDetailProvider(widget.coffeeId));
+    return detail.when(
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (e, _) => Scaffold(appBar: AppBar(), body: Center(child: Text('$e'))),
+      data: (d) => d == null
+          ? Scaffold(
+              appBar: AppBar(),
+              body: const EmptyState(icon: Icons.coffee, title: 'Coffee not found'))
+          : _DetailView(detail: d),
+    );
+  }
+}
+
+class _DetailView extends ConsumerWidget {
+  const _DetailView({required this.detail});
+  final CoffeeDetail detail;
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final c = detail.coffee;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Delete coffee?'),
+        content: Text(
+            '"${c.name}" will be permanently deleted with its purchases and machine settings. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await ref.read(repositoryProvider).deleteCoffee(c.id!);
+    await PhotoStorage.delete(c.photoPath);
+    if (context.mounted) context.pop();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = detail.coffee;
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final hasPhoto = c.photoPath != null && File(c.photoPath!).existsSync();
+    final heroColor =
+        c.roastLevel == null ? scheme.primary : AppTheme.roastColor(c.roastLevel!);
+    final repo = ref.read(repositoryProvider);
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            expandedHeight: 300,
+            actions: [
+              IconButton(
+                tooltip: c.isFavorite ? 'Remove favorite' : 'Add favorite',
+                icon: Icon(c.isFavorite ? Icons.favorite : Icons.favorite_border),
+                onPressed: () => repo.setFavorite(c.id!, !c.isFavorite),
+              ),
+              IconButton(
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => context.push('/coffee/${c.id}/edit'),
+              ),
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'delete') _delete(context, ref);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'delete', child: Text('Delete coffee')),
+                ],
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Hero(
+                tag: 'coffee-thumb-${c.id}',
+                child: hasPhoto
+                    ? Image.file(File(c.photoPath!), fit: BoxFit.cover)
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [heroColor.withValues(alpha: 0.55), heroColor],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            c.form == CoffeeForm.ground ? Icons.grain : Icons.coffee,
+                            size: 110,
+                            color: Colors.white.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            sliver: SliverList.list(
+              children: [
+                // ---------------------------------------------------- header
+                Text(c.displayRoaster.toUpperCase(),
+                    style: t.labelMedium?.copyWith(
+                        letterSpacing: 2, color: scheme.outline, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Text(c.name, style: t.headlineMedium),
+                const SizedBox(height: 8),
+                OriginFlags(origins: c.origins, style: t.bodyLarge),
+                if (c.roasterNotes.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    c.roasterNotes.join(' · '),
+                    style: t.titleLarge?.copyWith(
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w400,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (c.scaScore != null) ScaBadge(score: c.scaScore!, large: true),
+                    _Tag(c.isSpecialty ? 'Specialty' : 'Commercial',
+                        highlight: c.isSpecialty),
+                    _Tag(c.form.label),
+                    _Tag(c.composition.label),
+                    if (c.isDecaf) const _Tag('Decaf'),
+                    if (c.species != null) _Tag(c.species!.label),
+                    if (c.wouldBuyAgain == true) const _Tag('Would buy again', highlight: true),
+                  ],
+                ),
+
+                // ---------------------------------------------------- roast
+                const SectionLabel('Roast'),
+                RoastBar(level: c.roastLevel, height: 10, showLabels: true),
+
+                // ---------------------------------------------------- specs
+                const SectionLabel('The coffee'),
+                _SpecGrid(coffee: c),
+
+                if (c.bestFor.isNotEmpty) ...[
+                  const SectionLabel('Recommended for'),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final b in BrewTarget.values)
+                        if (c.bestFor.contains(b)) _BestForTile(target: b),
+                    ],
+                  ),
+                ],
+
+                // ------------------------------------------------- tasting
+                const SectionLabel('My tasting'),
+                _TastingCard(coffee: c),
+
+                // ------------------------------------------------- machine
+                SectionLabel("Magnifica Start settings",
+                    trailing: Icon(Icons.coffee_maker_outlined, color: scheme.primary)),
+                BrewSettingsSection(coffee: c, brews: detail.brews),
+
+                // ----------------------------------------------- purchases
+                SectionLabel('Purchases',
+                    trailing: TextButton.icon(
+                      onPressed: () => showPurchaseSheet(context, coffeeId: c.id!),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add'),
+                    )),
+                _PurchaseList(purchases: detail.purchases),
+
+                if (c.barcode != null || c.sourceUrl != null) ...[
+                  const SectionLabel('Reference'),
+                  if (c.barcode != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.qr_code_2),
+                      title: Text(c.barcode!),
+                      subtitle: const Text('Barcode'),
+                    ),
+                  if (c.sourceUrl != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.link),
+                      title: Text(c.sourceUrl!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: const Text('Data by coffeeDB'),
+                    ),
+                ],
+                const SizedBox(height: 12),
+                Text(
+                  'Added ${DateFormat.yMMMd().format(c.createdAt)}',
+                  style: t.bodySmall?.copyWith(color: scheme.outline),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.text, {this.highlight = false});
+  final String text;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: highlight ? scheme.primaryContainer : null,
+        border: Border.all(color: highlight ? scheme.primaryContainer : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(text,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: highlight ? scheme.onPrimaryContainer : scheme.onSurfaceVariant)),
+    );
+  }
+}
+
+class _SpecGrid extends StatelessWidget {
+  const _SpecGrid({required this.coffee});
+  final Coffee coffee;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = coffee;
+    final regions = c.origins
+        .where((o) => (o.region ?? '').isNotEmpty)
+        .map((o) => o.region!)
+        .join(' · ');
+    final specs = <(IconData, String, String?)>[
+      (
+        Icons.public,
+        'Origin',
+        c.origins.isEmpty
+            ? null
+            : c.origins
+                .map((o) => '${countryByCode(o.countryCode)?.flag ?? ''} ${countryName(o.countryCode)}')
+                .join(', ')
+      ),
+      (Icons.place_outlined, 'Region', regions.isEmpty ? null : regions),
+      (Icons.landscape_outlined, 'Altitude', c.altitudeLabel),
+      (Icons.water_drop_outlined, 'Process', c.process?.label),
+      (Icons.eco_outlined, 'Variety', c.varieties),
+      (Icons.agriculture_outlined, 'Producer / farm', c.producer),
+      (Icons.event_outlined, 'Harvest', c.harvest),
+      (
+        Icons.percent,
+        'Arabica',
+        c.arabicaPercent == null ? null : '${c.arabicaPercent}%'
+      ),
+    ].where((s) => s.$3 != null && s.$3!.isNotEmpty).toList();
+
+    if (specs.isEmpty) {
+      return Text('No origin details yet. Tap edit to complete the sheet.',
+          style: Theme.of(context).textTheme.bodyMedium);
+    }
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth - 12) / 2;
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final s in specs)
+            SizedBox(
+              width: w,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(s.$1, size: 16, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 6),
+                        Text(s.$2.toUpperCase(),
+                            style: Theme.of(context).textTheme.labelSmall),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(s.$3!,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyLarge
+                              ?.copyWith(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    });
+  }
+}
+
+class _BestForTile extends StatelessWidget {
+  const _BestForTile({required this.target});
+  final BrewTarget target;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final icon = switch (target) {
+      BrewTarget.espresso => Icons.coffee,
+      BrewTarget.filter => Icons.filter_alt_outlined,
+      BrewTarget.milk => Icons.local_cafe_outlined,
+      BrewTarget.omni => Icons.all_inclusive,
+    };
+    return Container(
+      width: 88,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: scheme.onSecondaryContainer),
+          const SizedBox(height: 6),
+          Text(target.label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: scheme.onSecondaryContainer)),
+        ],
+      ),
+    );
+  }
+}
+
+class _TastingCard extends StatelessWidget {
+  const _TastingCard({required this.coffee});
+  final Coffee coffee;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = coffee;
+    final t = Theme.of(context).textTheme;
+    final hasProfile = [c.acidity, c.body, c.sweetness, c.bitterness, c.aftertaste]
+        .any((v) => v != null);
+    final empty = c.rating == null &&
+        !hasProfile &&
+        c.aromaTags.isEmpty &&
+        c.flavorTags.isEmpty &&
+        (c.aromaNotes ?? '').isEmpty &&
+        (c.flavorNotes ?? '').isEmpty &&
+        (c.personalNotes ?? '').isEmpty;
+
+    if (empty) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.rate_review_outlined),
+          title: const Text('Not tasted yet'),
+          subtitle: const Text('Edit the coffee to add aroma, flavour and rating.'),
+          onTap: () => context.push('/coffee/${c.id}/edit'),
+        ),
+      );
+    }
+
+    Widget scale(String label, int? v, String low, String high) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              SizedBox(width: 92, child: Text(label, style: t.bodyMedium)),
+              Expanded(child: PillScale(value: v)),
+              SizedBox(
+                width: 28,
+                child: Text(v == null ? '–' : '$v',
+                    textAlign: TextAlign.right, style: t.labelLarge),
+              ),
+            ],
+          ),
+        );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (c.rating != null) ...[
+              Row(
+                children: [
+                  RatingStars(rating: c.rating, size: 26),
+                  const SizedBox(width: 10),
+                  Text(c.rating!.toStringAsFixed(1), style: t.titleLarge),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (hasProfile) ...[
+              scale('Acidity', c.acidity, 'Low', 'Bright'),
+              scale('Body', c.body, 'Light', 'Heavy'),
+              scale('Sweetness', c.sweetness, 'Low', 'High'),
+              scale('Bitterness', c.bitterness, 'Low', 'High'),
+              scale('Aftertaste', c.aftertaste, 'Short', 'Long'),
+              SizedBox(height: 220, child: SensoryRadar(coffee: c)),
+              const SizedBox(height: 8),
+            ],
+            if (c.aromaTags.isNotEmpty || (c.aromaNotes ?? '').isNotEmpty) ...[
+              Text('Aroma', style: t.titleSmall),
+              const SizedBox(height: 6),
+              if (c.aromaTags.isNotEmpty) FlavorTagWrap(tags: c.aromaTags),
+              if ((c.aromaNotes ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(c.aromaNotes!, style: t.bodyMedium),
+                ),
+              const SizedBox(height: 14),
+            ],
+            if (c.flavorTags.isNotEmpty || (c.flavorNotes ?? '').isNotEmpty) ...[
+              Text('Flavour', style: t.titleSmall),
+              const SizedBox(height: 6),
+              if (c.flavorTags.isNotEmpty) FlavorTagWrap(tags: c.flavorTags),
+              if ((c.flavorNotes ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(c.flavorNotes!, style: t.bodyMedium),
+                ),
+              const SizedBox(height: 14),
+            ],
+            if ((c.personalNotes ?? '').isNotEmpty) ...[
+              Text('Notes', style: t.titleSmall),
+              const SizedBox(height: 6),
+              Text(c.personalNotes!, style: t.bodyMedium),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PurchaseList extends ConsumerWidget {
+  const _PurchaseList({required this.purchases});
+  final List<Purchase> purchases;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (purchases.isEmpty) {
+      return Text('No purchases logged yet.',
+          style: Theme.of(context).textTheme.bodyMedium);
+    }
+    final df = DateFormat.yMMMd();
+    return Card(
+      child: Column(
+        children: [
+          for (final p in purchases)
+            ListTile(
+              leading: const Icon(Icons.shopping_bag_outlined),
+              title: Text([
+                df.format(p.date),
+                if (p.shop != null && p.shop!.isNotEmpty) p.shop!,
+              ].join(' · ')),
+              subtitle: Text([
+                if (p.price != null)
+                  NumberFormat.simpleCurrency(name: p.currency).format(p.price),
+                if (p.weightG != null) '${p.weightG} g',
+                if (p.pricePerKg != null)
+                  '${NumberFormat.simpleCurrency(name: p.currency).format(p.pricePerKg)}/kg',
+                if (p.roastDate != null) 'roasted ${df.format(p.roastDate!)}',
+              ].join(' · ')),
+              onTap: () =>
+                  showPurchaseSheet(context, coffeeId: p.coffeeId, existing: p),
+            ),
+        ],
+      ),
+    );
+  }
+}

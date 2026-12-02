@@ -1,0 +1,135 @@
+import 'enums.dart';
+import 'flavor_wheel.dart';
+
+/// Inclusive integer/double range; null bounds mean "open".
+class NumRange<T extends num> {
+  const NumRange([this.min, this.max]);
+  final T? min;
+  final T? max;
+  bool get isOpen => min == null && max == null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NumRange<T> && other.min == min && other.max == max;
+  @override
+  int get hashCode => Object.hash(min, max);
+}
+
+/// Every search / filter criterion of the library. Immutable.
+class CoffeeFilter {
+  const CoffeeFilter({
+    this.query = '',
+    this.countries = const {},
+    this.specialty,
+    this.roastLevels = const {},
+    this.acidity = const NumRange<int>(),
+    this.body = const NumRange<int>(),
+    this.processes = const {},
+    this.forms = const {},
+    this.bestFor = const {},
+    this.minSca,
+    this.minAltitude,
+    this.minRating,
+    this.flavorCategories = const {},
+    this.decaf,
+    this.composition,
+    this.roasters = const {},
+    this.favoritesOnly = false,
+    this.wouldBuyAgainOnly = false,
+    this.sort = SortOption.recent,
+  });
+
+  final String query;
+  final Set<String> countries;
+  final bool? specialty;
+  final Set<RoastLevel> roastLevels;
+  final NumRange<int> acidity;
+  final NumRange<int> body;
+  final Set<ProcessMethod> processes;
+  final Set<CoffeeForm> forms;
+  final Set<BrewTarget> bestFor;
+  final double? minSca;
+  final int? minAltitude;
+  final double? minRating;
+  final Set<FlavorCategory> flavorCategories;
+  final bool? decaf;
+  final Composition? composition;
+  final Set<String> roasters;
+  final bool favoritesOnly;
+  final bool wouldBuyAgainOnly;
+  final SortOption sort;
+
+  /// Number of active filters (excluding text query and sort).
+  int get activeCount => [
+        countries.isNotEmpty,
+        specialty != null,
+        roastLevels.isNotEmpty,
+        !acidity.isOpen,
+        !body.isOpen,
+        processes.isNotEmpty,
+        forms.isNotEmpty,
+        bestFor.isNotEmpty,
+        minSca != null,
+        minAltitude != null,
+        minRating != null,
+        flavorCategories.isNotEmpty,
+        decaf != null,
+        composition != null,
+        roasters.isNotEmpty,
+        favoritesOnly,
+        wouldBuyAgainOnly,
+      ].where((e) => e).length;
+
+  CoffeeFilter clearFilters() => CoffeeFilter(query: query, sort: sort);
+
+  static const _keep = Object();
+
+  CoffeeFilter copyWith({
+    String? query,
+    Set<String>? countries,
+    Object? specialty = _keep,
+    Set<RoastLevel>? roastLevels,
+    NumRange<int>? acidity,
+    NumRange<int>? body,
+    Set<ProcessMethod>? processes,
+    Set<CoffeeForm>? forms,
+    Set<BrewTarget>? bestFor,
+    Object? minSca = _keep,
+    Object? minAltitude = _keep,
+    Object? minRating = _keep,
+    Set<FlavorCategory>? flavorCategories,
+    Object? decaf = _keep,
+    Object? composition = _keep,
+    Set<String>? roasters,
+    bool? favoritesOnly,
+    bool? wouldBuyAgainOnly,
+    SortOption? sort,
+  }) =>
+      CoffeeFilter(
+        query: query ?? this.query,
+        countries: countries ?? this.countries,
+        specialty:
+            identical(specialty, _keep) ? this.specialty : specialty as bool?,
+        roastLevels: roastLevels ?? this.roastLevels,
+        acidity: acidity ?? this.acidity,
+        body: body ?? this.body,
+        processes: processes ?? this.processes,
+        forms: forms ?? this.forms,
+        bestFor: bestFor ?? this.bestFor,
+        minSca: identical(minSca, _keep) ? this.minSca : minSca as double?,
+        minAltitude: identical(minAltitude, _keep)
+            ? this.minAltitude
+            : minAltitude as int?,
+        minRating:
+            identical(minRating, _keep) ? this.minRating : minRating as double?,
+        flavorCategories: flavorCategories ?? this.flavorCategories,
+        decaf: identical(decaf, _keep) ? this.decaf : decaf as bool?,
+        composition: identical(composition, _keep)
+            ? this.composition
+            : composition as Composition?,
+        roasters: roasters ?? this.roasters,
+        favoritesOnly: favoritesOnly ?? this.favoritesOnly,
+        wouldBuyAgainOnly: wouldBuyAgainOnly ?? this.wouldBuyAgainOnly,
+        sort: sort ?? this.sort,
+      );
+}

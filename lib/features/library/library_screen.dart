@@ -1,0 +1,291 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/providers.dart';
+import '../../domain/enums.dart';
+import '../common/widgets.dart';
+import 'coffee_card.dart';
+import 'filter_sheet.dart';
+
+class LibraryScreen extends ConsumerStatefulWidget {
+  const LibraryScreen({super.key});
+
+  @override
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  late final TextEditingController _search =
+      TextEditingController(text: ref.read(filterProvider).query);
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250),
+        () => ref.read(filterProvider.notifier).setQuery(q));
+    setState(() {}); // refresh clear button
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filter = ref.watch(filterProvider);
+    final list = ref.watch(coffeeListProvider);
+    final notifier = ref.read(filterProvider.notifier);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showAddCoffeeSheet(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Add coffee'),
+      ),
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            floating: true,
+            snap: true,
+            title: const Text('My coffees'),
+            actions: [
+              PopupMenuButton<SortOption>(
+                tooltip: 'Sort',
+                icon: const Icon(Icons.sort),
+                initialValue: filter.sort,
+                onSelected: notifier.setSort,
+                itemBuilder: (_) => [
+                  for (final s in SortOption.values)
+                    CheckedPopupMenuItem(
+                        value: s, checked: s == filter.sort, child: Text(s.label)),
+                ],
+              ),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(116),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(
+                  children: [
+                    SearchBar(
+                      controller: _search,
+                      hintText: 'Search name, roaster, country, notes…',
+                      leading: const Icon(Icons.search),
+                      elevation: const WidgetStatePropertyAll(0),
+                      onChanged: _onQueryChanged,
+                      trailing: [
+                        if (_search.text.isNotEmpty)
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _search.clear();
+                              _onQueryChanged('');
+                            },
+                          ),
+                        Badge(
+                          isLabelVisible: filter.activeCount > 0,
+                          label: Text('${filter.activeCount}'),
+                          child: IconButton(
+                            tooltip: 'Filters',
+                            icon: const Icon(Icons.tune),
+                            onPressed: () => showFilterSheet(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          if (filter.activeCount > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: InputChip(
+                                label: Text('${filter.activeCount} filters'),
+                                onDeleted: notifier.clear,
+                                onPressed: () => showFilterSheet(context),
+                              ),
+                            ),
+                          _QuickChip(
+                            label: 'Specialty',
+                            selected: filter.specialty == true,
+                            onTap: (v) => notifier.update(
+                                filter.copyWith(specialty: v ? true : null)),
+                          ),
+                          _QuickChip(
+                            label: 'Favorites',
+                            selected: filter.favoritesOnly,
+                            onTap: (v) => notifier
+                                .update(filter.copyWith(favoritesOnly: v)),
+                          ),
+                          for (final f in CoffeeForm.values)
+                            _QuickChip(
+                              label: f.label,
+                              selected: filter.forms.contains(f),
+                              onTap: (v) => notifier.update(filter.copyWith(
+                                forms: v
+                                    ? {...filter.forms, f}
+                                    : ({...filter.forms}..remove(f)),
+                              )),
+                            ),
+                          for (final t in [BrewTarget.espresso, BrewTarget.filter])
+                            _QuickChip(
+                              label: 'For ${t.label.toLowerCase()}',
+                              selected: filter.bestFor.contains(t),
+                              onTap: (v) => notifier.update(filter.copyWith(
+                                bestFor: v
+                                    ? {...filter.bestFor, t}
+                                    : ({...filter.bestFor}..remove(t)),
+                              )),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ...list.when(
+            data: (items) {
+              if (items.isEmpty) {
+                final searching =
+                    filter.query.isNotEmpty || filter.activeCount > 0;
+                return [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: searching
+                        ? EmptyState(
+                            icon: Icons.search_off,
+                            title: 'No coffees match',
+                            message: 'Try another search or clear the filters.',
+                            action: OutlinedButton(
+                              onPressed: () {
+                                _search.clear();
+                                notifier.update(filter.clearFilters().copyWith(query: ''));
+                              },
+                              child: const Text('Clear search'),
+                            ),
+                          )
+                        : EmptyState(
+                            icon: Icons.coffee_maker_outlined,
+                            title: 'Your coffee shelf is empty',
+                            message:
+                                'Scan the barcode of your next bag or add it by name.',
+                            action: FilledButton.icon(
+                              onPressed: () => showAddCoffeeSheet(context),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Add your first coffee'),
+                            ),
+                          ),
+                  ),
+                ];
+              }
+              return [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  sliver: SliverToBoxAdapter(
+                    child: Text(
+                      '${items.length} ${items.length == 1 ? 'coffee' : 'coffees'} · ${filter.sort.label}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelMedium
+                          ?.copyWith(color: scheme.outline),
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  sliver: SliverList.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => CoffeeCard(item: items[i]),
+                  ),
+                ),
+              ];
+            },
+            loading: () => [
+              const SliverFillRemaining(
+                  child: Center(child: CircularProgressIndicator())),
+            ],
+            error: (e, _) => [
+              SliverFillRemaining(
+                child: EmptyState(
+                    icon: Icons.error_outline,
+                    title: 'Something went wrong',
+                    message: '$e'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickChip extends StatelessWidget {
+  const _QuickChip({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(label: Text(label), selected: selected, onSelected: onTap),
+    );
+  }
+}
+
+/// Bottom sheet with the three ways of adding a coffee.
+void showAddCoffeeSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.qr_code_scanner),
+            title: const Text('Scan barcode'),
+            subtitle: const Text('Look it up in Open Food Facts'),
+            onTap: () {
+              Navigator.pop(sheet);
+              context.push('/scan');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.travel_explore),
+            title: const Text('Search by name'),
+            subtitle: const Text('Your library, Open Food Facts and coffeeDB'),
+            onTap: () {
+              Navigator.pop(sheet);
+              context.push('/lookup');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_note),
+            title: const Text('Enter manually'),
+            subtitle: const Text('Fill in the coffee sheet yourself'),
+            onTap: () {
+              Navigator.pop(sheet);
+              context.push('/add');
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+}

@@ -1,0 +1,87 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import 'coffee_repository.dart';
+import 'photo_storage.dart';
+
+/// JSON backup of the whole library (photos embedded as base64).
+class BackupService {
+  BackupService(this.repo);
+
+  final CoffeeRepository repo;
+
+  static const format = 'coffee-beans-log-backup';
+  static const version = 1;
+
+  /// Builds the backup document. When [includePhotos] is true, photo files
+  /// are embedded so the backup can be restored on another phone.
+  Future<Map<String, Object?>> buildBackup({bool includePhotos = true}) async {
+    final tables = await repo.dumpTables();
+    final coffees = <Map<String, Object?>>[];
+    for (final row in tables['coffees']!) {
+      final copy = Map<String, Object?>.from(row);
+      final path = row['photo_path'] as String?;
+      copy.remove('photo_path');
+      if (includePhotos && path != null) {
+        final f = File(path);
+        if (f.existsSync()) {
+          copy['photo_base64'] = base64Encode(await f.readAsBytes());
+          copy['photo_ext'] = p.extension(path);
+        }
+      }
+      coffees.add(copy);
+    }
+    return {
+      'format': format,
+      'version': version,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'coffees': coffees,
+      'coffee_origins': tables['coffee_origins'],
+      'purchases': tables['purchases'],
+      'brew_settings': tables['brew_settings'],
+    };
+  }
+
+  Future<File> writeBackupFile(Directory dir) async {
+    final data = await buildBackup();
+    final stamp = DateTime.now().toIso8601String().split('T').first;
+    final file = File(p.join(dir.path, 'coffee-beans-log-$stamp.json'));
+    await file.writeAsString(const JsonEncoder.withIndent(' ').convert(data));
+    return file;
+  }
+
+  /// Parses and restores a backup. Returns the number of coffees imported.
+  Future<int> restore(Uint8List bytes, {required bool replace}) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(bytes));
+    } catch (_) {
+      throw const FormatException('The file is not valid JSON.');
+    }
+    if (decoded is! Map || decoded['format'] != format) {
+      throw const FormatException('This is not a Coffee Beans Log backup.');
+    }
+    List<Map<String, Object?>> table(String key) => [
+          for (final r in (decoded as Map)[key] as List? ?? const [])
+            Map<String, Object?>.from(r as Map),
+        ];
+
+    final coffees = table('coffees');
+    for (final row in coffees) {
+      final b64 = row.remove('photo_base64') as String?;
+      final ext = row.remove('photo_ext') as String? ?? '.jpg';
+      row['photo_path'] = b64 == null
+          ? null
+          : await PhotoStorage.saveBytes(base64Decode(b64), ext: ext);
+    }
+    return repo.restoreTables({
+      'coffees': coffees,
+      'coffee_origins': table('coffee_origins'),
+      'purchases': table('purchases'),
+      'brew_settings': table('brew_settings'),
+    }, replace: replace);
+  }
+}
