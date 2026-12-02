@@ -12,7 +12,10 @@ import '../../domain/enums.dart';
 import '../../domain/freshness.dart';
 import '../../domain/models.dart';
 import '../common/widgets.dart';
+import '../common/moka_pot_icon.dart';
+import '../edit/tile_pickers.dart';
 import 'recipes_section.dart';
+import 'tasting_screen.dart';
 import 'purchase_sheet.dart';
 import 'sensory_radar.dart';
 
@@ -158,7 +161,7 @@ class _DetailView extends ConsumerWidget {
                 RoastBar(level: c.roastLevel, height: 10, showLabels: true),
 
                 // ---------------------------------------------------- specs
-                const SectionLabel('The coffee'),
+                const SectionLabel('Origin & process'),
                 _SpecGrid(coffee: c),
 
                 if (c.bestFor.isNotEmpty) ...[
@@ -174,7 +177,12 @@ class _DetailView extends ConsumerWidget {
                 ],
 
                 // ------------------------------------------------- tasting
-                const SectionLabel('My tasting'),
+                SectionLabel('My tasting',
+                    trailing: !c.hasTasting ? null : TextButton.icon(
+                      onPressed: () => showTastingEditor(context, c),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit'),
+                    )),
                 _TastingCard(coffee: c),
 
                 // ------------------------------------------------- machine
@@ -396,7 +404,7 @@ class _SpecGrid extends StatelessWidget {
       (Icons.landscape_outlined, 'Altitude', c.altitudeLabel),
       (Icons.water_drop_outlined, 'Process', c.process?.label),
       (Icons.eco_outlined, 'Variety', c.varieties),
-      (Icons.agriculture_outlined, 'Producer / farm', c.producer),
+      (Icons.agriculture_outlined, 'Producer', c.producer),
       (Icons.event_outlined, 'Harvest', c.harvest),
       (
         Icons.percent,
@@ -427,8 +435,12 @@ class _SpecGrid extends StatelessWidget {
                       Row(children: [
                         Icon(s.$1, size: 16, color: Theme.of(context).colorScheme.primary),
                         const SizedBox(width: 6),
-                        Text(s.$2.toUpperCase(),
-                            style: Theme.of(context).textTheme.labelSmall),
+                        Flexible(
+                          child: Text(s.$2.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall),
+                        ),
                       ]),
                       const SizedBox(height: 6),
                       Text(s.$3!,
@@ -454,16 +466,7 @@ class _BestForTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final icon = switch (target) {
-      BrewTarget.espresso => Icons.coffee,
-      BrewTarget.filter => Icons.filter_alt_outlined,
-      BrewTarget.milk => Icons.local_cafe_outlined,
-      BrewTarget.frenchPress => Icons.local_drink_outlined,
-      BrewTarget.aeroPress => Icons.compress,
-      BrewTarget.moka => Icons.emoji_food_beverage_outlined,
-      BrewTarget.coldBrew => Icons.ac_unit,
-      BrewTarget.omni => Icons.all_inclusive,
-    };
+    final icon = brewTargetIcon(target);
     return Container(
       width: 88,
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -473,7 +476,9 @@ class _BestForTile extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(icon, color: scheme.onSecondaryContainer),
+          target == BrewTarget.moka
+              ? MokaPotIcon(color: scheme.onSecondaryContainer)
+              : Icon(icon, color: scheme.onSecondaryContainer),
           const SizedBox(height: 6),
           Text(target.label,
               textAlign: TextAlign.center,
@@ -487,31 +492,38 @@ class _BestForTile extends StatelessWidget {
   }
 }
 
-class _TastingCard extends StatelessWidget {
+class _TastingCard extends ConsumerWidget {
   const _TastingCard({required this.coffee});
   final Coffee coffee;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = coffee;
     final t = Theme.of(context).textTheme;
     final hasProfile = [c.acidity, c.body, c.sweetness, c.bitterness, c.aftertaste]
         .any((v) => v != null);
-    final empty = c.rating == null &&
-        !hasProfile &&
-        c.aromaTags.isEmpty &&
-        c.flavorTags.isEmpty &&
-        (c.aromaNotes ?? '').isEmpty &&
-        (c.flavorNotes ?? '').isEmpty &&
-        (c.personalNotes ?? '').isEmpty;
+    final empty = !c.hasTasting;
 
     if (empty) {
+      // Not tasted yet: rate it with one tap, or open the full tasting.
       return Card(
-        child: ListTile(
-          leading: const Icon(Icons.rate_review_outlined),
-          title: const Text('Not tasted yet'),
-          subtitle: const Text('Edit the coffee to add aroma, flavour and rating.'),
-          onTap: () => context.push('/coffee/${c.id}/edit'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('How did you find it?', style: t.titleMedium),
+            const SizedBox(height: 4),
+            RatingInput(
+              value: null,
+              onChanged: (v) =>
+                  ref.read(repositoryProvider).saveCoffee(c.copy()..rating = v),
+            ),
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: () => showTastingEditor(context, c),
+              icon: const Icon(Icons.rate_review_outlined, size: 18),
+              label: const Text('Add tasting notes'),
+            ),
+          ]),
         ),
       );
     }

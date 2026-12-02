@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../common/widgets.dart';
+import '../common/moka_pot_icon.dart';
 
 /// Settings › My equipment.
 class EquipmentListScreen extends ConsumerWidget {
@@ -45,7 +46,7 @@ class EquipmentListScreen extends ConsumerWidget {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Card(
                         child: ListTile(
-                          leading: CircleAvatar(child: Icon(e.type.icon)),
+                          leading: CircleAvatar(child: equipmentGlyph(e.type)),
                           title: Text(e.name),
                           subtitle: Text([
                             e.type.label,
@@ -90,7 +91,7 @@ void showNewEquipmentSheet(BuildContext context) {
             ),
             for (final t in EquipmentType.values)
               ListTile(
-                leading: Icon(t.icon),
+                leading: equipmentGlyph(t),
                 title: Text(t.label),
                 subtitle: Text(_templateSummary(t)),
                 onTap: () {

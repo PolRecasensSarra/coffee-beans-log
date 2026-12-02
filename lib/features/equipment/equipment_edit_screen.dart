@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../common/form_scaffold.dart';
+import '../common/moka_pot_icon.dart';
 import '../common/param_values_editor.dart';
 import '../common/widgets.dart';
 import '../edit/form_widgets.dart';
@@ -242,7 +243,7 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
           children: [
             Row(children: [
-              CircleAvatar(child: Icon(e.type.icon)),
+              CircleAvatar(child: equipmentGlyph(e.type)),
               const SizedBox(width: 12),
               Expanded(child: Text(e.type.label, style: t.titleMedium)),
             ]),
