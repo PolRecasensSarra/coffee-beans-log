@@ -22,6 +22,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags, for the changelog
 
       - name: Read version
         id: version
@@ -84,8 +86,13 @@ jobs:
         if: always()
         run: rm -f android/app/upload-keystore.jks android/key.properties
 
+      - name: Changelog
+        run: bash ci/release_notes.sh "$GITHUB_REF_NAME" > dist/CHANGELOG.md
+
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
-          generate_release_notes: true
+          files: |
+            dist/*.apk
+            dist/*.aab
+          body_path: dist/CHANGELOG.md
           prerelease: ${{ steps.version.outputs.prerelease }}

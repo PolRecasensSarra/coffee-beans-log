@@ -86,7 +86,7 @@ dart run ci/check_coverage.dart
 
 **Merging is blocked when CI fails** through a ruleset on `main` (GitHub → Settings → Rules → Rulesets → New branch ruleset): enforcement *Active*, no bypass list, target the default branch, and enable *Restrict deletions*, *Block force pushes*, *Require a pull request before merging* and *Require status checks to pass* (add `checks` and `build-debug`, tick *Require branches to be up to date*).
 
-**Releases** ([.github/workflows/release.yml](.github/workflows/release.yml)): pushing a tag `vX.Y.Z` re-runs CI, checks the tag matches `version:` in `pubspec.yaml`, builds a signed APK and App Bundle and publishes a GitHub Release with generated notes. Tags with a suffix (`v1.2.0-rc.1`) become pre-releases.
+**Releases** ([.github/workflows/release.yml](.github/workflows/release.yml)): pushing a tag `vX.Y.Z` re-runs CI, checks the tag matches `version:` in `pubspec.yaml`, builds a signed APK and App Bundle and publishes a GitHub Release whose notes list the commits since the previous tag, grouped into New, Improvements, Fixes and Maintenance ([ci/release_notes.sh](ci/release_notes.sh)). Tags with a suffix (`v1.2.0-rc.1`) become pre-releases.
 
 1. Bump `version:` in `pubspec.yaml` in a PR and merge it.
 2. `git tag v1.2.0 && git push origin v1.2.0`
