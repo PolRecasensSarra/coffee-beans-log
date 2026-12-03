@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,10 +18,6 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  late final TextEditingController _search =
-      TextEditingController(text: ref.read(filterProvider).query);
-  Timer? _debounce;
-
   /// Non-null while picking two coffees to compare.
   List<int>? _compare;
 
@@ -39,20 +33,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       _compare = picked;
     });
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _search.dispose();
-    super.dispose();
-  }
-
-  void _onQueryChanged(String q) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250),
-        () => ref.read(filterProvider.notifier).setQuery(q));
-    setState(() {}); // refresh clear button
   }
 
   @override
@@ -97,49 +77,51 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             title: compare == null
                 ? const _Wordmark()
                 : Text('Compare · ${compare.length}/2 selected'),
+            actions: compare != null
+                ? null
+                : [
+                    IconButton(
+                      tooltip: 'Search',
+                      icon: const Icon(Icons.search),
+                      onPressed: () => context.push('/search'),
+                    ),
+                    Badge(
+                      isLabelVisible: filter.activeCount > 0,
+                      label: Text('${filter.activeCount}'),
+                      offset: const Offset(-4, 4),
+                      child: IconButton(
+                        tooltip: 'Filters',
+                        icon: const Icon(Icons.tune),
+                        onPressed: () => showFilterSheet(context),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
             // Compare is on standby: the screen and route exist, but there is
             // no entry point in the UI for now (see ROADMAP.md).
             bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(116),
+              preferredSize: const Size.fromHeight(48),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Column(
                   children: [
-                    SearchBar(
-                      controller: _search,
-                      hintText: 'Search name, roaster, country, notes…',
-                      leading: const Icon(Icons.search),
-                      elevation: const WidgetStatePropertyAll(0),
-                      shape: WidgetStatePropertyAll(RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12))),
-                      onChanged: _onQueryChanged,
-                      trailing: [
-                        if (_search.text.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _search.clear();
-                              _onQueryChanged('');
-                            },
-                          ),
-                        Badge(
-                          isLabelVisible: filter.activeCount > 0,
-                          label: Text('${filter.activeCount}'),
-                          child: IconButton(
-                            tooltip: 'Filters',
-                            icon: const Icon(Icons.tune),
-                            onPressed: () => showFilterSheet(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     SizedBox(
                       height: 40,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
+                          if (filter.query.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: InputChip(
+                                avatar: const Icon(Icons.search, size: 18),
+                                label: Text('“${filter.query}”'),
+                                tooltip: 'Edit search',
+                                deleteButtonTooltipMessage: 'Clear search',
+                                onPressed: () => context.push('/search'),
+                                onDeleted: () => notifier.setQuery(''),
+                              ),
+                            ),
                           if (filter.activeCount > 0)
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
@@ -244,10 +226,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             title: 'No coffees match',
                             message: 'Try another search or clear the filters.',
                             action: OutlinedButton(
-                              onPressed: () {
-                                _search.clear();
-                                notifier.update(filter.clearFilters().copyWith(query: ''));
-                              },
+                              onPressed: () => notifier
+                                  .update(filter.clearFilters().copyWith(query: '')),
                               child: const Text('Clear search'),
                             ),
                           )

@@ -22,6 +22,31 @@ Future<ProviderContainer> _container(Map<String, Object> prefs) async {
 }
 
 void main() {
+  group('recent searches', () {
+    test('newest first, without duplicates, capped and saved', () async {
+      final c = await _container({});
+      final n = c.read(recentSearchesProvider.notifier);
+      for (var i = 0; i < RecentSearchesNotifier.max + 2; i++) {
+        await n.add('q$i');
+      }
+      await n.add('  ');
+      await n.add('Q3');
+      final list = c.read(recentSearchesProvider);
+      expect(list.first, 'Q3');
+      expect(list, hasLength(RecentSearchesNotifier.max));
+      expect(list.where((s) => s.toLowerCase() == 'q3'), hasLength(1));
+
+      await n.remove('Q3');
+      expect(c.read(recentSearchesProvider), isNot(contains('Q3')));
+      final prefs = c.read(sharedPrefsProvider);
+      expect(prefs.getStringList(RecentSearchesNotifier.key), c.read(recentSearchesProvider));
+
+      await n.clear();
+      expect(c.read(recentSearchesProvider), isEmpty);
+      expect(prefs.getStringList(RecentSearchesNotifier.key), isNull);
+    });
+  });
+
   group('settings', () {
     test('defaults without saved preferences', () async {
       final c = await _container({});
