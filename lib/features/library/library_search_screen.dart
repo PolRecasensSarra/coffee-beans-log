@@ -162,14 +162,14 @@ class _Suggestions extends ConsumerWidget {
         if (roasters.isNotEmpty)
           _ChipSection(
             title: 'Roasters',
-            chips: [for (final r in roasters.take(12)) (r, r)],
+            chips: [for (final r in roasters) (r, r)],
             onPick: onPick,
           ),
         if (countries.isNotEmpty)
           _ChipSection(
             title: 'Origins',
             chips: [
-              for (final c in countries.take(12))
+              for (final c in countries)
                 ('${countryByCode(c)?.flag ?? ''} ${countryName(c)}'.trim(), countryName(c)),
             ],
             onPick: onPick,
@@ -211,7 +211,9 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _ChipSection extends StatelessWidget {
+/// A titled group of suggestion chips. Long groups show the first
+/// [collapsedCount] chips and a chip to reveal the rest.
+class _ChipSection extends StatefulWidget {
   const _ChipSection({required this.title, required this.chips, required this.onPick});
   final String title;
 
@@ -219,20 +221,40 @@ class _ChipSection extends StatelessWidget {
   final List<(String, String)> chips;
   final ValueChanged<String> onPick;
 
+  static const collapsedCount = 12;
+
+  @override
+  State<_ChipSection> createState() => _ChipSectionState();
+}
+
+class _ChipSectionState extends State<_ChipSection> {
+  bool _expanded = false;
+
   @override
   Widget build(BuildContext context) {
+    final all = widget.chips;
+    // Hiding a single chip behind "+1 more" saves nothing.
+    final collapsible = all.length > _ChipSection.collapsedCount + 1;
+    final shown = collapsible && !_expanded ? all.take(_ChipSection.collapsedCount) : all;
+    final hidden = all.length - _ChipSection.collapsedCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Header(title),
+        _Header(widget.title),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final (label, value) in chips)
-                ActionChip(label: Text(label), onPressed: () => onPick(value)),
+              for (final (label, value) in shown)
+                ActionChip(label: Text(label), onPressed: () => widget.onPick(value)),
+              if (collapsible)
+                ActionChip(
+                  avatar: Icon(_expanded ? Icons.expand_less : Icons.expand_more, size: 18),
+                  label: Text(_expanded ? 'Show less' : '+$hidden more'),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
             ],
           ),
         ),
