@@ -539,15 +539,19 @@ void main() {
       expect(await repo.shops(), ['alpha', 'Zeta']);
     });
 
-    test('top tasting notes merge roaster notes and flavour tags', () async {
+    test('tasting notes merge roaster notes, flavour and aroma tags', () async {
       await repo.saveCoffee(Coffee(
-          name: 'A', roasterNotes: ['grapefruit', 'Honey'], flavorTags: ['Honey', ' ']));
-      final notes = await repo.topTastingNotes();
+          name: 'A',
+          roasterNotes: ['grapefruit', 'Honey'],
+          flavorTags: ['Honey', ' '],
+          aromaTags: ['Nuts']));
+      final notes = await repo.tastingNotes();
       // Grapefruit and honey are the most used, case-insensitively.
       expect(notes.take(2), ['Grapefruit', 'Honey']);
       expect(notes.where((n) => n.toLowerCase() == 'honey'), hasLength(1));
       expect(notes, isNot(contains('')));
-      expect(await repo.topTastingNotes(limit: 1), hasLength(1));
+      // Notes used once are all there, however many there are.
+      expect(notes, containsAll(['Nuts', 'Blackcurrant', 'Dark chocolate', 'Toasted']));
     });
 
     test('used countries are distinct and sorted', () async {
