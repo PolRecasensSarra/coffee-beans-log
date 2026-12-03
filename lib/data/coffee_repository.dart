@@ -467,7 +467,11 @@ class CoffeeRepository {
       for (final row in data['equipment'] ?? const <Map<String, Object?>>[]) {
         final reuse = existingEquipment[_equipmentKey(row)];
         eqMap[(row['id'] as num).toInt()] = reuse ??
-            await txn.insert('equipment', Map<String, Object?>.from(row)..remove('id'));
+            await txn.insert('equipment', {
+              ...row,
+              // Older backups hold every default value per drink: keep the volume.
+              'defaults_json': Equipment.fromRow(row).toRow()['defaults_json'],
+            }..remove('id'));
       }
       for (final row in data['recipes'] ?? const <Map<String, Object?>>[]) {
         final coffeeId = idMap[(row['coffee_id'] as num).toInt()];
