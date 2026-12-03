@@ -13,6 +13,11 @@ env:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # A called workflow gets at most what its caller grants; ci.yml's
+    # `changes` job asks for checks: read.
+    permissions:
+      contents: read
+      checks: read
 
   release:
     needs: ci

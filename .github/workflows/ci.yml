@@ -25,20 +25,64 @@ jobs:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read # to see whether the previous head passed
     outputs:
       code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
       android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
     steps:
       # A pull request checks out its merge commit: parent 1 is the current
-      # base, so this diff is exactly what merging would change.
+      # base, so a diff against it is exactly what merging would change.
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 2
+          fetch-depth: 0
+
+      # Updating a green pull request with main ("Update branch") adds a merge
+      # commit that only brings in main, which already passed CI on its own.
+      # Re-running everything for it proves nothing new, so it is skipped when:
+      # - the new head is a merge of the previous head and a commit of main,
+      # - the merge is clean: its tree is exactly what git merges on its own
+      #   (no hand-resolved conflicts, no extra edits), and
+      # - `checks` and `build-debug` passed (or were not needed) on the
+      #   previous head.
+      # Anything else, including a rebase, runs CI as usual. main itself still
+      # runs everything after the merge.
+      - name: Reuse the previous green run after a clean update from main
+        id: reuse
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          reuse=false
+          read -r _ p1 p2 extra <<<"$(git rev-list --parents -n1 "$HEAD_SHA")"
+          if [ -n "${p2:-}" ] && [ -z "${extra:-}" ] && [ "$p1" = "$BEFORE" ] \
+              && git merge-base --is-ancestor "$p2" "origin/$BASE_REF"; then
+            if tree="$(git merge-tree --write-tree "$p1" "$p2")" \
+                && [ "$tree" = "$(git rev-parse "$HEAD_SHA^{tree}")" ]; then
+              passed="$(gh api "repos/$REPO/commits/$BEFORE/check-runs?per_page=100" --jq '
+                [.check_runs[] | select(.name == "checks" or .name == "build-debug")]
+                | group_by(.name) | map(max_by(.started_at))
+                | map(select(.conclusion == "success" or .conclusion == "skipped"))
+                | length')"
+              [ "$passed" = "2" ] && reuse=true
+              echo "Previous head $BEFORE: $passed of 2 required checks passed."
+            else
+              echo "The merge is not a clean merge of main; running CI."
+            fi
+          else
+            echo "The new head is not a merge of main onto the previous head; running CI."
+          fi
+          echo "reuse=$reuse" | tee -a "$GITHUB_OUTPUT"
 
       - name: Detect changed areas
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.reuse.outputs.reuse != 'true'
         run: |
           files="$(git diff --name-only HEAD^1 HEAD)"
           echo "$files"
