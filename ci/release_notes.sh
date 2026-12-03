@@ -4,7 +4,14 @@
 set -euo pipefail
 
 tag="${1:?usage: release_notes.sh <tag>}"
-repo_url="${REPO_URL:-https://github.com/PolRecasensSarra/coffee-beans-log}"
+# In GitHub Actions, link to the repository the workflow runs in, so a move
+# or rename never leaves stale links behind.
+if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+  default_url="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY"
+else
+  default_url="https://github.com/Remembrew/remembrew-app"
+fi
+repo_url="${REPO_URL:-$default_url}"
 prev="$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || true)"
 range="${prev:+$prev..}$tag"
 
