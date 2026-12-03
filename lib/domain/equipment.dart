@@ -64,7 +64,7 @@ class EquipmentParam {
     if (value == null || (value is String && value.isEmpty)) return '–';
     switch (kind) {
       case ParamKind.level:
-        return '$value/${_n(effectiveMax)}';
+        return '${value is num ? _n(value) : value}/${_n(effectiveMax)}';
       case ParamKind.number:
         final v = value is num ? _n(value) : '$value';
         return unit == null || unit!.isEmpty ? v : '$v $unit';
