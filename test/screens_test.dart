@@ -166,6 +166,52 @@ void main() {
       expect(find.text('Ethiopia Guji'), findsWidgets);
       expect(find.text('Required'), findsNothing);
     });
+
+    testWidgets('a new coffee is saved without a bag, then offers to log one', (tester) async {
+      final repo = await _pumpApp(tester, location: '/add');
+      // The form describes the coffee only: no purchase fields.
+      expect(find.text('Log this purchase'), findsNothing);
+
+      await tester.enterText(find.byType(TextFormField).first, 'Colombia Huila');
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final saved = await tester.runAsync(() => repo.search(const CoffeeFilter()));
+      expect(saved!.single.coffee.name, 'Colombia Huila');
+      expect(find.text('No bag logged yet.'), findsOneWidget);
+      expect(find.text('Coffee added'), findsWidgets);
+      expect(find.text('Log a bag'), findsWidgets);
+
+      // Let the message dismiss itself before the test ends.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the notes sheet keeps Done in its header, above the keyboard', (tester) async {
+      await _pumpApp(tester, location: '/add');
+      await tester.ensureVisible(find.text('Add notes'));
+      await _settle(tester);
+      await tester.tap(find.text('Add notes'));
+      await _settle(tester);
+
+      final sheet = find.byType(BottomSheet);
+      final field = find.descendant(of: sheet, matching: find.byType(TextField));
+      final done = find.descendant(of: sheet, matching: find.text('Done'));
+      expect(done, findsOneWidget);
+      expect(tester.getBottomLeft(done).dy, lessThan(tester.getTopLeft(field).dy));
+
+      // Enter adds the note and leaves the field focused for the next one.
+      await tester.enterText(field, 'Bergamot');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _settle(tester);
+      expect(find.descendant(of: sheet, matching: find.text('Done (1)')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Bergamot')), findsWidgets);
+
+      await tester.tap(find.descendant(of: sheet, matching: find.text('Done (1)')));
+      await _settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Bergamot'), findsOneWidget);
+    });
   });
 
   group('detail', () {
