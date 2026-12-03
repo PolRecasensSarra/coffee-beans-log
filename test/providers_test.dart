@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remembrew/core/providers.dart';
+import 'package:remembrew/domain/coffee_filter.dart';
+import 'package:remembrew/domain/enums.dart';
+import 'package:remembrew/domain/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers.dart';
+
+Future<ProviderContainer> _container(Map<String, Object> prefs) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  final p = await SharedPreferences.getInstance();
+  final repo = await openTestRepo();
+  final c = ProviderContainer(overrides: [
+    sharedPrefsProvider.overrideWithValue(p),
+    repositoryProvider.overrideWithValue(repo),
+  ]);
+  addTearDown(c.dispose);
+  return c;
+}
+
+void main() {
+  group('settings', () {
+    test('defaults without saved preferences', () async {
+      final c = await _container({});
+      final s = c.read(settingsProvider);
+      expect(s.themeMode, ThemeMode.system);
+      expect(s.currency, 'EUR');
+      expect(s.freshness, isFalse);
+      expect(s.freshnessNotifications, isFalse);
+    });
+
+    test('reads saved preferences; unknown theme falls back to system', () async {
+      var c = await _container({
+        'themeMode': 'dark',
+        'currency': 'JPY',
+        'freshnessNotifications': true,
+      });
+      expect(c.read(settingsProvider).themeMode, ThemeMode.dark);
+      expect(c.read(settingsProvider).currency, 'JPY');
+      expect(c.read(settingsProvider).freshnessNotifications, isTrue);
+
+      c = await _container({'themeMode': 'sepia'});
+      expect(c.read(settingsProvider).themeMode, ThemeMode.system);
+    });
+
+    test('changes are saved and published', () async {
+      final c = await _container({});
+      final n = c.read(settingsProvider.notifier);
+      await n.setThemeMode(ThemeMode.light);
+      await n.setCurrency('USD');
+      await n.setFreshnessNotifications(true);
+      final prefs = c.read(sharedPrefsProvider);
+      expect(prefs.getString('themeMode'), 'light');
+      expect(prefs.getString('currency'), 'USD');
+      expect(prefs.getBool('freshnessNotifications'), isTrue);
+      final s = c.read(settingsProvider);
+      expect([s.themeMode, s.currency, s.freshnessNotifications],
+          [ThemeMode.light, 'USD', true]);
+    });
+
+    test('turning freshness off also turns its reminders off', () async {
+      final c = await _container({'freshness': true, 'freshnessNotifications': true});
+      final n = c.read(settingsProvider.notifier);
+      await n.setFreshness(false);
+      expect(c.read(settingsProvider).freshnessNotifications, isFalse);
+      expect(c.read(sharedPrefsProvider).getBool('freshnessNotifications'), isFalse);
+
+      await n.setFreshnessNotifications(true);
+      await n.setFreshness(true);
+      // Turning it on keeps the reminders choice.
+      expect(c.read(settingsProvider).freshnessNotifications, isTrue);
+    });
+
+    test('copyWith keeps what is not given', () {
+      const s = AppSettings(themeMode: ThemeMode.dark, currency: 'GBP');
+      final t = s.copyWith(freshness: true);
+      expect([t.themeMode, t.currency, t.freshness], [ThemeMode.dark, 'GBP', true]);
+    });
+  });
+
+  group('library filter', () {
+    test('starts on "On my shelf"', () async {
+      final c = await _container({});
+      expect(c.read(filterProvider).shelf, ShelfView.onShelf);
+    });
+
+    test('query, sort and clear', () async {
+      final c = await _container({});
+      final n = c.read(filterProvider.notifier);
+      n.setQuery('kenya');
+      n.setSort(SortOption.rating, reversed: true);
+      n.update(c.read(filterProvider).copyWith(decaf: true, roasters: {'Nomad'}));
+      expect(c.read(filterProvider).activeCount, 2);
+
+      n.clear();
+      final f = c.read(filterProvider);
+      expect(f.activeCount, 0);
+      expect(f.query, 'kenya');
+      expect(f.sort, SortOption.rating);
+      expect(f.sortReversed, isTrue);
+      expect(f.shelf, ShelfView.onShelf);
+
+      // A new sort resets the direction unless asked.
+      n.setSort(SortOption.name);
+      expect(c.read(filterProvider).sortReversed, isFalse);
+    });
+  });
+
+  group('data providers', () {
+    test('the coffee list follows the filter and refreshes after writes', () async {
+      final c = await _container({});
+      final sub = c.listen(coffeeListProvider, (_, _) {});
+      addTearDown(sub.close);
+      // Let the change stream subscribe before the first write.
+      c.listen(dataRevisionProvider, (_, _) {});
+      expect(await c.read(coffeeListProvider.future), isEmpty);
+
+      final repo = c.read(repositoryProvider);
+      await repo.saveCoffee(Coffee(name: 'Fresh'));
+      await Future<void>.delayed(Duration.zero);
+      expect((await c.read(coffeeListProvider.future)).single.coffee.name, 'Fresh');
+
+      c.read(filterProvider.notifier).setQuery('nothing like it');
+      expect(await c.read(coffeeListProvider.future), isEmpty);
+    });
+
+    test('stats use the chosen currency', () async {
+      final c = await _container({'currency': 'USD'});
+      final repo = c.read(repositoryProvider);
+      final id = await repo.saveCoffee(Coffee(name: 'X'));
+      await repo.savePurchase(Purchase(coffeeId: id, price: 10, currency: 'EUR'));
+      await repo.savePurchase(Purchase(coffeeId: id, price: 7, currency: 'USD'));
+      expect((await c.read(statsProvider.future)).totalSpent, 7);
+    });
+
+    test('recipe detail is null for a missing recipe', () async {
+      final c = await _container({});
+      expect(await c.read(recipeDetailProvider(42).future), isNull);
+    });
+  });
+}

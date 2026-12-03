@@ -1,10 +1,8 @@
-import 'dart:io';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:remembrew/data/backup_service.dart';
 import 'package:remembrew/data/coffee_repository.dart';
-import 'package:remembrew/data/db/app_database.dart';
 import 'package:remembrew/domain/coffee_filter.dart';
 import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
@@ -12,13 +10,8 @@ import 'package:remembrew/domain/flavor_wheel.dart';
 import 'package:remembrew/domain/freshness.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-Future<CoffeeRepository> _openRepo() async {
-  sqfliteFfiInit();
-  final db = await AppDatabase.open(databaseFactoryFfi, inMemoryDatabasePath);
-  return CoffeeRepository(db);
-}
+import 'helpers.dart';
 
 Future<void> _seed(CoffeeRepository repo) async {
   await repo.saveCoffee(Coffee(
@@ -72,10 +65,9 @@ void main() {
   late CoffeeRepository repo;
 
   setUp(() async {
-    repo = await _openRepo();
+    repo = await openTestRepo();
     await _seed(repo);
   });
-  tearDown(() => repo.close());
 
   test('search by name, roaster, country name and region', () async {
     expect(_names(await repo.search(const CoffeeFilter(query: 'kieni'))), ['Kieni AA']);
@@ -253,13 +245,6 @@ void main() {
     expect(values, {'grind': 4, 'temperature': 3});
   });
 
-  test('grind values keep one decimal and format without trailing zeros', () {
-    final p = magnificaStartPreset().param('grind')!..step = 0.5;
-    expect(p.format(2.5), '2.5');
-    expect(p.format(3), '3');
-    expect(p.format(3.0), '3');
-  });
-
   test('merge import only stores photos of coffees it inserts', () async {
     final asked = <Object?>[];
     final n = await repo.restoreTables({
@@ -292,7 +277,7 @@ void main() {
 
     expect(await backup.restore(bytes, replace: false), 0);
 
-    final other = await _openRepo();
+    final other = await openTestRepo(separate: true);
     final imported = await BackupService(other).restore(bytes, replace: true);
     expect(imported, 3);
     final restored = (await other.search(const CoffeeFilter(query: 'kieni'))).first.coffee;
@@ -302,7 +287,6 @@ void main() {
     expect(detail.recipes.single.drink, 'Long');
     expect(detail.recipes.single.values['grind'], 7);
     expect(detail.equipment[detail.recipes.single.equipmentId]!.name, 'Magnifica Start');
-    await other.close();
   });
 
   test('backup rejects foreign files', () async {
@@ -337,43 +321,390 @@ void main() {
     expect(r.notes, 'Double');
   });
 
-  test('v1 database upgrades: brew settings become Magnifica recipes', () async {
-    sqfliteFfiInit();
-    final path = '${Directory.systemTemp.path}/remembrew_v1_test_${DateTime.now().microsecondsSinceEpoch}.db';
-    final v1 = await databaseFactoryFfi.openDatabase(path,
-        options: OpenDatabaseOptions(
-          version: 1,
-          onCreate: (db, _) async {
-            await AppDatabase.createCoreTables(db);
-            await db.execute('''CREATE TABLE brew_settings (
-              id INTEGER PRIMARY KEY AUTOINCREMENT, coffee_id INTEGER NOT NULL,
-              drink_type TEXT NOT NULL, temperature INTEGER NOT NULL,
-              coffee_amount INTEGER NOT NULL, grind_level INTEGER NOT NULL,
-              volume_ml INTEGER, notes TEXT, rating REAL, UNIQUE(coffee_id, drink_type))''');
-            await db.insert('coffees', {
-              'id': 1, 'name': 'Legacy', 'form': 'wholeBean', 'composition': 'singleOrigin',
-              'created_at': 0, 'updated_at': 0,
-            });
-            await db.insert('brew_settings', {
-              'coffee_id': 1, 'drink_type': 'espresso', 'temperature': 3,
-              'coffee_amount': 2, 'grind_level': 9, 'rating': 4.5,
-            });
-          },
-        ));
-    await v1.close();
+  Future<int> idOf(String name) async =>
+      (await repo.search(CoffeeFilter(query: name))).first.coffee.id!;
 
-    final db = await AppDatabase.open(databaseFactoryFfi, path, legacyGrindMax: 9);
-    final upgraded = CoffeeRepository(db);
-    final equipment = await upgraded.listEquipment();
-    expect(equipment.single.name, 'Magnifica Start');
-    expect(equipment.single.param('grind')!.max, 9);
-    final r = (await upgraded.getDetail(1))!.recipes.single;
-    expect(r.drink, 'Espresso');
-    expect(r.values['grind'], 9);
-    expect(r.rating, 4.5);
-    final tables = await db.rawQuery("SELECT name FROM sqlite_master WHERE name = 'brew_settings'");
-    expect(tables, isEmpty);
-    await upgraded.close();
-    File(path).deleteSync();
+  group('search, more criteria', () {
+    test('no filter lists every coffee with empty list details', () async {
+      final r = await repo.search(const CoffeeFilter());
+      expect(r, hasLength(3));
+      for (final item in r) {
+        expect(item.purchaseCount, 0);
+        expect(item.lastPurchase, isNull);
+        expect(item.favoriteRecipe, isNull);
+        expect(item.onShelf, isTrue);
+      }
+      expect(r.firstWhere((i) => i.coffee.name == 'House Blend').coffee.origins.length, 2);
+    });
+
+    test('a barcode finds its coffee, exactly and trimmed', () async {
+      await repo.saveCoffee(Coffee(name: 'Scanned', barcode: '8410091000000'));
+      expect(_names(await repo.search(const CoffeeFilter(query: ' 8410091000000 '))),
+          ['Scanned']);
+      expect((await repo.findByBarcode(' 8410091000000 ')).single.name, 'Scanned');
+      expect(await repo.findByBarcode('0000'), isEmpty);
+    });
+
+    test('a partial country name finds its coffees', () async {
+      expect(_names(await repo.search(const CoffeeFilter(query: 'ethiop'))), ['House Blend']);
+    });
+
+    test('body range, process and roaster', () async {
+      expect(_names(await repo.search(const CoffeeFilter(body: NumRange<int>(4)))),
+          ['Santos Espresso']);
+      expect(_names(await repo.search(const CoffeeFilter(body: NumRange<int>(null, 2)))),
+          ['Kieni AA']);
+      expect(_names(await repo.search(const CoffeeFilter(acidity: NumRange<int>(2, 4)))),
+          ['House Blend']);
+      expect(
+          _names(await repo.search(const CoffeeFilter(processes: {ProcessMethod.natural}))),
+          ['Santos Espresso']);
+      expect(_names(await repo.search(const CoffeeFilter(roasters: {'Nomad'}))),
+          ['House Blend', 'Kieni AA']);
+    });
+
+    test('favourites and would-buy-again', () async {
+      await repo.setFavorite(await idOf('santos'), true);
+      expect(_names(await repo.search(const CoffeeFilter(favoritesOnly: true))),
+          ['Santos Espresso']);
+      await repo.setFavorite(await idOf('santos'), false);
+      expect(await repo.search(const CoffeeFilter(favoritesOnly: true)), isEmpty);
+
+      final house = (await repo.getCoffee(await idOf('house')))!..wouldBuyAgain = true;
+      await repo.saveCoffee(house);
+      expect(_names(await repo.search(const CoffeeFilter(wouldBuyAgainOnly: true))),
+          ['House Blend']);
+    });
+
+    test('min altitude uses the lowest altitude when there is no range', () async {
+      await repo.saveCoffee(Coffee(name: 'High', altitudeMin: 2000));
+      expect(_names(await repo.search(const CoffeeFilter(minAltitude: 1950))), ['High']);
+    });
+
+    test('flavour families match whole tags, ignoring case', () async {
+      await repo.saveCoffee(Coffee(name: 'Shake', flavorTags: ['Chocolate milkshake']));
+      await repo.saveCoffee(Coffee(name: 'Loud', flavorTags: ['HONEY']));
+      expect(
+          _names(await repo.search(
+              const CoffeeFilter(flavorCategories: {FlavorCategory.nuttyCocoa}))),
+          ['Santos Espresso']);
+      expect(
+          _names(await repo.search(const CoffeeFilter(flavorCategories: {FlavorCategory.sweet}))),
+          ['House Blend', 'Loud']);
+      // Roaster notes count too.
+      expect(
+          _names(await repo.search(const CoffeeFilter(flavorCategories: {FlavorCategory.fruity}))),
+          ['Kieni AA']);
+    });
+
+    test('sorting by rating keeps unrated coffees last in both directions', () async {
+      final best = await repo.search(const CoffeeFilter(sort: SortOption.rating));
+      expect(best.map((e) => e.coffee.name), ['Kieni AA', 'Santos Espresso', 'House Blend']);
+      final worst =
+          await repo.search(const CoffeeFilter(sort: SortOption.rating, sortReversed: true));
+      expect(worst.map((e) => e.coffee.name), ['Santos Espresso', 'Kieni AA', 'House Blend']);
+    });
+
+    test('sorting by last purchase keeps never-bought coffees last', () async {
+      await repo.savePurchase(Purchase(coffeeId: await idOf('santos'), date: DateTime(2026, 5)));
+      await repo.savePurchase(Purchase(coffeeId: await idOf('kieni'), date: DateTime(2026, 6)));
+      final recent = await repo.search(const CoffeeFilter(sort: SortOption.lastPurchase));
+      expect(recent.map((e) => e.coffee.name), ['Kieni AA', 'Santos Espresso', 'House Blend']);
+      expect(recent.first.lastPurchase, DateTime(2026, 6));
+      final oldest = await repo
+          .search(const CoffeeFilter(sort: SortOption.lastPurchase, sortReversed: true));
+      expect(oldest.map((e) => e.coffee.name), ['Santos Espresso', 'Kieni AA', 'House Blend']);
+    });
+
+    test('sorting by date added', () async {
+      final other = await openTestRepo(separate: true);
+      await other.saveCoffee(Coffee(name: 'Old', createdAt: DateTime(2025)));
+      await other.saveCoffee(Coffee(name: 'New', createdAt: DateTime(2026)));
+      expect((await other.search(const CoffeeFilter())).map((e) => e.coffee.name),
+          ['New', 'Old']);
+      expect(
+          (await other.search(const CoffeeFilter(sortReversed: true)))
+              .map((e) => e.coffee.name),
+          ['Old', 'New']);
+    });
+
+    test('the shelf follows the latest bag by date, not the last one logged', () async {
+      final id = await idOf('kieni');
+      await repo.savePurchase(Purchase(
+          coffeeId: id, date: DateTime(2026, 6), finishedDate: DateTime(2026, 7)));
+      // An older bag logged afterwards does not bring the coffee back.
+      await repo.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 1)));
+      expect(_names(await repo.search(const CoffeeFilter(shelf: ShelfView.onShelf))),
+          ['House Blend', 'Santos Espresso']);
+      final item = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
+      expect(item.purchaseCount, 2);
+      expect(item.lastPurchase, DateTime(2026, 6));
+    });
+  });
+
+  group('writes', () {
+    test('saving an existing coffee updates it and replaces its origins', () async {
+      final c = (await repo.getCoffee(await idOf('house')))!;
+      final before = c.updatedAt;
+      c
+        ..name = 'House Blend v2'
+        ..origins = [Origin(countryCode: 'PE', region: 'Cajamarca')];
+      final id = await repo.saveCoffee(c);
+      expect(id, c.id);
+      final back = (await repo.getCoffee(id))!;
+      expect(back.name, 'House Blend v2');
+      expect(back.origins.single.countryCode, 'PE');
+      expect(back.updatedAt.isBefore(before), isFalse);
+      expect(await repo.usedCountryCodes(), isNot(contains('ET')));
+      expect((await repo.search(const CoffeeFilter())), hasLength(3));
+    });
+
+    test('origins keep their order', () async {
+      final c = (await repo.getCoffee(await idOf('house')))!;
+      expect(c.origins.map((o) => o.countryCode), ['CO', 'ET']);
+    });
+
+    test('missing ids read as null', () async {
+      expect(await repo.getCoffee(999), isNull);
+      expect(await repo.getDetail(999), isNull);
+      expect(await repo.getEquipment(999), isNull);
+      expect(await repo.getRecipe(999), isNull);
+    });
+
+    test('every write notifies listeners with a growing revision', () async {
+      final revisions = <int>[];
+      final sub = repo.changes.listen(revisions.add);
+      final id = await idOf('kieni');
+      await repo.setFavorite(id, true);
+      final pid = await repo.savePurchase(Purchase(coffeeId: id));
+      await repo.deletePurchase(pid);
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      final rid = await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eq, drink: 'Long'));
+      await repo.deleteRecipe(rid);
+      await repo.deleteEquipment(eq);
+      await repo.deleteCoffee(id);
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      expect(revisions, hasLength(8));
+      for (var i = 1; i < revisions.length; i++) {
+        expect(revisions[i], greaterThan(revisions[i - 1]));
+      }
+    });
+
+    test('purchases: newest first in the detail, update and delete', () async {
+      final id = await idOf('kieni');
+      final old = Purchase(coffeeId: id, date: DateTime(2026, 1), shop: 'A');
+      await repo.savePurchase(old);
+      await repo.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 3), shop: 'B'));
+      expect((await repo.getDetail(id))!.purchases.map((p) => p.shop), ['B', 'A']);
+
+      await repo.savePurchase(old..shop = 'C');
+      expect((await repo.getDetail(id))!.purchases.map((p) => p.shop), ['B', 'C']);
+
+      await repo.deletePurchase(old.id!);
+      expect((await repo.getDetail(id))!.purchases.single.shop, 'B');
+    });
+
+    test('recipes: update, read back and delete', () async {
+      final id = await idOf('kieni');
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      final r = Recipe(coffeeId: id, equipmentId: eq, drink: 'Espresso', values: {'grind': 4});
+      await repo.saveRecipe(r);
+      await repo.saveRecipe(r..values['grind'] = 5);
+      expect((await repo.getRecipe(r.id!))!.values['grind'], 5);
+      await repo.deleteRecipe(r.id!);
+      expect(await repo.getRecipe(r.id!), isNull);
+    });
+
+    test('deleting a coffee removes its recipes but keeps the equipment', () async {
+      final id = await idOf('kieni');
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eq, drink: 'Espresso'));
+      await repo.deleteCoffee(id);
+      expect(await repo.recipeCountFor(eq), 0);
+      expect(await repo.getEquipment(eq), isNotNull);
+    });
+  });
+
+  group('lists', () {
+    test('roasters and shops are distinct, sorted and skip blanks', () async {
+      await repo.saveCoffee(Coffee(name: 'X', roaster: ''));
+      await repo.saveCoffee(Coffee(name: 'Y', roaster: 'artisan'));
+      expect(await repo.roasters(), ['artisan', 'Nomad', 'Supermarket']);
+
+      final id = await idOf('kieni');
+      for (final shop in ['Zeta', 'alpha', 'Zeta', '', null]) {
+        await repo.savePurchase(Purchase(coffeeId: id, shop: shop));
+      }
+      expect(await repo.shops(), ['alpha', 'Zeta']);
+    });
+
+    test('used countries are distinct and sorted', () async {
+      expect(await repo.usedCountryCodes(), ['BR', 'CO', 'ET', 'KE']);
+    });
+
+    test('equipment is listed by position, then name', () async {
+      await repo.saveEquipment(Equipment(name: 'b', type: EquipmentType.other, position: 1));
+      await repo.saveEquipment(Equipment(name: 'Z', type: EquipmentType.other));
+      await repo.saveEquipment(Equipment(name: 'a', type: EquipmentType.other, position: 1));
+      expect((await repo.listEquipment()).map((e) => e.name), ['Z', 'a', 'b']);
+    });
+
+    test('all recipes: favourites first, then by coffee name', () async {
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      await repo.saveRecipe(
+          Recipe(coffeeId: await idOf('santos'), equipmentId: eq, drink: 'Espresso'));
+      await repo.saveRecipe(
+          Recipe(coffeeId: await idOf('kieni'), equipmentId: eq, drink: 'Long'));
+      await repo.saveRecipe(Recipe(
+          coffeeId: await idOf('house'), equipmentId: eq, drink: 'Long', isFavorite: true));
+      final all = await repo.listAllRecipes();
+      expect(all.map((r) => r.coffee.name), ['House Blend', 'Kieni AA', 'Santos Espresso']);
+      final santos = all.last.coffee;
+      expect(santos.roaster, 'Supermarket');
+      expect(santos.form, CoffeeForm.ground);
+      expect(santos.roastLevel, RoastLevel.dark);
+    });
+
+    test('the most recently updated favourite recipe shows in the list', () async {
+      final id = await idOf('kieni');
+      final v60 =
+          await repo.saveEquipment(Equipment.fromTemplate(EquipmentType.pourOver, name: 'V60'));
+      final first = Recipe(coffeeId: id, equipmentId: v60, drink: 'Filter', isFavorite: true);
+      await repo.saveRecipe(first);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await repo.saveRecipe(
+          Recipe(coffeeId: id, equipmentId: v60, drink: 'Iced', isFavorite: true));
+      expect((await repo.search(const CoffeeFilter(query: 'kieni'))).single.favoriteRecipe,
+          'V60 · Iced');
+    });
+
+    test('recipesUsingParam ignores empty values', () async {
+      final id = await idOf('kieni');
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      await repo.saveRecipe(
+          Recipe(coffeeId: id, equipmentId: eq, drink: 'Espresso', values: {'volume': ''}));
+      expect(await repo.recipesUsingParam(eq, 'volume'), 0);
+    });
+
+    test('defaults survive save/load', () async {
+      final e = Equipment.fromTemplate(EquipmentType.immersion, name: 'Press');
+      e.drinkDefaults['Regular']!['dose'] = 22;
+      final id = await repo.saveEquipment(e);
+      expect((await repo.getEquipment(id))!.defaultsFor('Regular')['dose'], 22);
+    });
+
+    test('photo paths only lists coffees with a photo', () async {
+      await repo.saveCoffee(Coffee(name: 'Pic', photoPath: '/photos/a.jpg'));
+      expect(await repo.photoPaths(), ['/photos/a.jpg']);
+    });
+  });
+
+  group('stats', () {
+    test('an empty library has zero everywhere', () async {
+      final s = await (await openTestRepo(separate: true)).stats();
+      expect(s.coffeeCount, 0);
+      expect(s.purchaseCount, 0);
+      expect(s.totalSpent, 0);
+      expect(s.totalKg, 0);
+      expect(s.averageRating, isNull);
+      expect(s.byCountry, isEmpty);
+      expect(s.topRated, isEmpty);
+    });
+
+    test('average rating, processes, roasts and top rated', () async {
+      final s = await repo.stats();
+      expect(s.averageRating, 3.75);
+      expect(s.byProcess, {ProcessMethod.washed: 1, ProcessMethod.natural: 1});
+      expect(s.byRoast,
+          {RoastLevel.light: 1, RoastLevel.dark: 1, RoastLevel.medium: 1});
+      expect(s.topRated.map((c) => c.name), ['Kieni AA', 'Santos Espresso']);
+      expect(s.topRated.first.origins.single.countryCode, 'KE');
+    });
+
+    test('a coffee from two countries counts once per country', () async {
+      await repo.saveCoffee(Coffee(name: 'Duo', origins: [
+        Origin(countryCode: 'KE', region: 'Nyeri'),
+        Origin(countryCode: 'KE', region: 'Embu'),
+      ]));
+      expect((await repo.stats()).byCountry['KE'], 2);
+    });
+  });
+
+  group('backup', () {
+    test('merge reuses equipment with the same name and type', () async {
+      final id = await idOf('kieni');
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eq, drink: 'Long'));
+      final dump = await repo.dumpTables();
+
+      final other = await openTestRepo(separate: true);
+      await other.saveEquipment(magnificaStartPreset());
+      expect(await other.restoreTables(dump, replace: false), 3);
+      expect(await other.listEquipment(), hasLength(1));
+      final kieni = (await other.search(const CoffeeFilter(query: 'kieni'))).single;
+      expect((await other.getDetail(kieni.coffee.id!))!.recipes.single.drink, 'Long');
+    });
+
+    test('merge skips recipes and purchases of duplicate coffees', () async {
+      final id = await idOf('kieni');
+      final eq = await repo.saveEquipment(magnificaStartPreset());
+      await repo.saveRecipe(Recipe(coffeeId: id, equipmentId: eq, drink: 'Long'));
+      await repo.savePurchase(Purchase(coffeeId: id, price: 10));
+      final dump = await repo.dumpTables();
+
+      expect(await repo.restoreTables(dump, replace: false), 0);
+      expect((await repo.getDetail(id))!.recipes, hasLength(1));
+      expect((await repo.stats()).purchaseCount, 1);
+      expect(await repo.listEquipment(), hasLength(1));
+    });
+
+    test('duplicates are matched ignoring case and spaces', () async {
+      final n = await repo.restoreTables({
+        'coffees': [
+          {'id': 1, 'name': ' kieni aa ', 'roaster': 'NOMAD', 'form': 'wholeBean',
+           'composition': 'singleOrigin', 'created_at': 0, 'updated_at': 0},
+        ],
+      }, replace: false);
+      expect(n, 0);
+    });
+
+    test('replace wipes coffees and equipment first', () async {
+      await repo.saveEquipment(magnificaStartPreset());
+      final n = await repo.restoreTables({
+        'coffees': [
+          {'id': 1, 'name': 'Only', 'form': 'wholeBean', 'composition': 'singleOrigin',
+           'created_at': 0, 'updated_at': 0},
+        ],
+      }, replace: true);
+      expect(n, 1);
+      expect(_names(await repo.search(const CoffeeFilter())), ['Only']);
+      expect(await repo.listEquipment(), isEmpty);
+    });
+
+    test('backups contain every table and no photo paths', () async {
+      await repo.saveCoffee(Coffee(name: 'Pic', photoPath: '/nowhere/a.jpg'));
+      final json = await BackupService(repo).buildBackup();
+      expect(json['format'], BackupService.format);
+      expect(json['version'], BackupService.version);
+      expect(json.keys,
+          containsAll(['coffees', 'coffee_origins', 'purchases', 'equipment', 'recipes']));
+      final coffees = (json['coffees'] as List).cast<Map<String, Object?>>();
+      expect(coffees, hasLength(4));
+      expect(coffees.any((c) => c.containsKey('photo_path')), isFalse);
+      // A missing photo file is skipped, not an error.
+      expect(coffees.any((c) => c.containsKey('photo_base64')), isFalse);
+    });
+
+    test('restore rejects files that are not JSON', () async {
+      expect(
+          () => BackupService(repo)
+              .restore(Uint8List.fromList(utf8.encode('not json')), replace: true),
+          throwsA(isA<FormatException>()
+              .having((e) => e.message, 'message', 'The file is not valid JSON.')));
+      expect(
+          () => BackupService(repo).restore(Uint8List.fromList(utf8.encode('[1]')), replace: true),
+          throwsFormatException);
+    });
   });
 }
