@@ -102,6 +102,10 @@ Remembrew is in early access and isn't on Google Play yet.
 
 Found something that doesn't work, or missing a feature? [Tell us here](https://github.com/PolRecasensSarra/coffee-beans-log/issues).
 
+## ©️ License
+
+Remembrew is **source-available, not open source**. It is released under the [PolyForm Strict License 1.0.0](LICENSE): you may use it for personal, noncommercial purposes, but you may not distribute it, modify it, build new versions on it or use it commercially. For anything else, ask for written permission.
+
 ---
 
 <div align="center">
