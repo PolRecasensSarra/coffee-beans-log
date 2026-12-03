@@ -60,19 +60,61 @@ Future<void> _seedTwo(CoffeeRepository r) async {
 
 void main() {
   group('library', () {
-    testWidgets('lists coffees and filters by search', (tester) async {
+    testWidgets('search view shows live results and applies to the library', (tester) async {
       await _pumpApp(tester, seed: _seedTwo);
       expect(find.text('Kenya Nyeri'), findsOneWidget);
       expect(find.text('Brazil Cerrado'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing); // search is collapsed
 
-      await tester.enterText(find.byType(TextField).first, 'kenya');
+      await tester.tap(find.byTooltip('Search'));
+      await _settle(tester);
+      // Suggestions come from the library itself.
+      expect(find.text('Roasters'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Nomad'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await _settle(tester);
+      expect(find.text('No coffees match'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'kenya');
       await _settle(tester);
       expect(find.text('Kenya Nyeri'), findsOneWidget);
       expect(find.text('Brazil Cerrado'), findsNothing);
+      // The library starts on the shelf: the search says so.
+      expect(find.textContaining('Searching on your shelf'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).first, 'zzz');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await _settle(tester);
-      expect(find.text('No coffees match'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Kenya Nyeri'), findsOneWidget);
+      expect(find.text('Brazil Cerrado'), findsNothing);
+      expect(find.widgetWithText(InputChip, '“kenya”'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await _settle(tester);
+      expect(find.text('Brazil Cerrado'), findsOneWidget);
+
+      // The confirmed search is offered again as a recent one.
+      await tester.tap(find.byTooltip('Search'));
+      await _settle(tester);
+      expect(find.text('Recent'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ListTile, 'kenya'));
+      await _settle(tester);
+      expect(find.text('Brazil Cerrado'), findsNothing);
+      expect(find.widgetWithText(InputChip, '“kenya”'), findsOneWidget);
+    });
+
+    testWidgets('a suggestion fills the search field', (tester) async {
+      await _pumpApp(tester, seed: _seedTwo);
+      await tester.tap(find.byTooltip('Search'));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(ActionChip, 'Right Side'));
+      await _settle(tester);
+      expect(find.text('Brazil Cerrado'), findsOneWidget);
+      expect(find.text('Kenya Nyeri'), findsNothing);
+      await tester.tap(find.text('Search all'));
+      await _settle(tester);
+      expect(find.textContaining('Searching'), findsNothing);
     });
 
     testWidgets('add button offers the ways to add a coffee', (tester) async {
