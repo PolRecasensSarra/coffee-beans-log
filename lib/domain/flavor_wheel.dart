@@ -46,6 +46,7 @@ enum FlavorCategory {
   sweet('Sweet', Color(0xFFE0A030), [
     'Caramel',
     'Brown sugar',
+    'Cane sugar',
     'Panela',
     'Honey',
     'Maple syrup',
