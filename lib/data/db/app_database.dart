@@ -8,7 +8,8 @@ class AppDatabase {
   /// v1: Magnifica-only brew_settings. v2: user equipment + recipes.
   /// v3: per-drink default values on equipment.
   /// v4: purchases can be marked as finished.
-  static const int schemaVersion = 4;
+  /// v5: drinks on equipment keep only their volume (ml).
+  static const int schemaVersion = 5;
   static const String fileName = 'remembrew.db';
 
   /// [legacyGrindMax] is the grinder range the user had configured in v1;
@@ -31,11 +32,12 @@ class AppDatabase {
           } else if (from < 3) {
             await db.execute(
                 "ALTER TABLE equipment ADD COLUMN defaults_json TEXT NOT NULL DEFAULT '{}'");
-            await fillStandardDefaults(db);
+            await fillStandardVolumes(db);
           }
           if (from < 4) {
             await _addColumnIfMissing(db, 'purchases', 'finished_date', 'INTEGER');
           }
+          if (from < 5) await keepOnlyDrinkVolumes(db);
         },
       ),
     );

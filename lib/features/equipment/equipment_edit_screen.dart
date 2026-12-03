@@ -8,7 +8,6 @@ import '../../core/providers.dart';
 import '../../domain/equipment.dart';
 import '../common/form_scaffold.dart';
 import '../common/moka_pot_icon.dart';
-import '../common/param_values_editor.dart';
 import '../common/widgets.dart';
 import '../edit/form_widgets.dart';
 
@@ -71,16 +70,7 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
       ..name = _name.text.trim()
       ..grinder = _grinder.text.trim().isEmpty ? null : _grinder.text.trim()
       ..notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
-    // Keep defaults only for drinks and settings that still exist.
-    final keys = {for (final p in e.params) p.key};
-    e.drinkDefaults = {
-      for (final d in e.drinks)
-        if (e.drinkDefaults[d] != null)
-          d: {
-            for (final v in e.drinkDefaults[d]!.entries)
-              if (keys.contains(v.key)) v.key: v.value,
-          },
-    }..removeWhere((_, v) => v.isEmpty);
+    e.drinkVolumes.removeWhere((d, _) => !e.drinks.contains(d));
     await ref.read(repositoryProvider).saveEquipment(e);
     if (mounted) context.pop();
   }
@@ -108,35 +98,22 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
     if (mounted) context.pop();
   }
 
-  Future<void> _editDefaults(String drink) async {
+  Future<void> _editVolume(String drink) async {
     final e = _e!;
-    final result = await pushFormPage<Map<String, Object?>>(
-      context,
-      (_) => DrinkDefaultsEditor(
-        equipmentName: _name.text.trim().isEmpty ? e.type.label : _name.text.trim(),
-        drink: drink,
-        params: e.params,
-        values: e.defaultsFor(drink),
-      ),
-    );
-    if (result == null) return;
+    final ml = await _askVolume(context, drink: drink, current: e.drinkVolumes[drink]);
+    if (ml == null) return;
     setState(() {
-      if (result.isEmpty) {
-        e.drinkDefaults.remove(drink);
+      if (ml <= 0) {
+        e.drinkVolumes.remove(drink);
       } else {
-        e.drinkDefaults[drink] = result;
+        e.drinkVolumes[drink] = ml;
       }
     });
   }
 
-  String _defaultsSummary(Equipment e, String drink) {
-    final d = e.drinkDefaults[drink];
-    if (d == null || d.isEmpty) return 'No default values · tap to set';
-    return [
-      for (final p in e.params)
-        if (d[p.key] != null)
-          p.kind == ParamKind.number ? p.format(d[p.key]) : '${p.label} ${p.format(d[p.key])}',
-    ].join(' · ');
+  String _volumeSummary(Equipment e, String drink) {
+    final ml = e.drinkVolumes[drink];
+    return ml == null ? 'No volume · tap to set' : '${formatMl(ml)} ml';
   }
 
   Future<void> _addDrink() async {
@@ -273,8 +250,8 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
               Text('Add the drinks you make with it.', style: t.bodyMedium)
             else ...[
               Text(
-                'Tap a drink to set its default values. New recipes start with them; '
-                'you only adjust what changes for each coffee.',
+                'Tap a drink to set how much it pours. Everything else '
+                '(temperature, grind…) is set in each recipe.',
                 style: t.bodySmall,
               ),
               const SizedBox(height: 8),
@@ -285,14 +262,14 @@ class _EquipmentEditScreenState extends ConsumerState<EquipmentEditScreen> {
                     child: ListTile(
                       contentPadding: const EdgeInsets.only(left: 16, right: 4),
                       title: Text(d),
-                      subtitle: Text(_defaultsSummary(e, d)),
-                      onTap: () => _editDefaults(d),
+                      subtitle: Text(_volumeSummary(e, d)),
+                      onTap: () => _editVolume(d),
                       trailing: IconButton(
                         tooltip: 'Remove drink',
                         icon: const Icon(Icons.remove_circle_outline, size: 20),
                         onPressed: () => setState(() {
                           e.drinks.remove(d);
-                          e.drinkDefaults.remove(d);
+                          e.drinkVolumes.remove(d);
                         }),
                       ),
                     ),
@@ -374,6 +351,54 @@ Future<String?> _askText(BuildContext context, {required String title, String? h
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(d, ctrl.text.trim()), child: const Text('Add')),
       ],
+    ),
+  );
+}
+
+/// "40" or "37.5": a volume without needless decimals.
+String formatMl(num ml) =>
+    ml == ml.roundToDouble() ? ml.round().toString() : ml.toString();
+
+/// Asks for the ml a drink pours. Returns 0 when the field is cleared,
+/// null when cancelled.
+Future<num?> _askVolume(BuildContext context, {required String drink, num? current}) {
+  final ctrl = TextEditingController(text: current == null ? '' : formatMl(current));
+  String? error;
+  return showDialog<num>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, setLocal) {
+        void done() {
+          final text = ctrl.text.trim().replaceAll(',', '.');
+          if (text.isEmpty) return Navigator.pop(d, 0);
+          final n = num.tryParse(text);
+          if (n == null || n <= 0) {
+            setLocal(() => error = 'Enter a number of ml');
+            return;
+          }
+          Navigator.pop(d, n);
+        }
+
+        return AlertDialog(
+          title: Text('$drink volume'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              suffixText: 'ml',
+              hintText: 'e.g. 40',
+              helperText: 'Leave empty for no volume',
+              errorText: error,
+            ),
+            onSubmitted: (_) => done(),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+            FilledButton(onPressed: done, child: const Text('Done')),
+          ],
+        );
+      },
     ),
   );
 }
@@ -535,65 +560,6 @@ class _ParamEditorSheetState extends State<ParamEditorSheet> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
-      ),
-    );
-  }
-}
-
-/// Default setting values for one drink of an equipment (full-screen form).
-/// Pops with the new values (empty map = no defaults).
-class DrinkDefaultsEditor extends StatefulWidget {
-  const DrinkDefaultsEditor({
-    super.key,
-    required this.equipmentName,
-    required this.drink,
-    required this.params,
-    required this.values,
-  });
-  final String equipmentName;
-  final String drink;
-  final List<EquipmentParam> params;
-  final Map<String, Object?> values;
-
-  @override
-  State<DrinkDefaultsEditor> createState() => _DrinkDefaultsEditorState();
-}
-
-class _DrinkDefaultsEditorState extends State<DrinkDefaultsEditor> {
-  late final Map<String, Object?> _values = Map.of(widget.values);
-  late final String _initial = jsonEncode(_values);
-  bool _valid = true;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return FormScaffold(
-      title: '${widget.drink} defaults',
-      saveLabel: 'Done',
-      onSave: () {
-        if (!_valid) return;
-        Navigator.pop(context, _values);
-      },
-      isDirty: () => jsonEncode(_values) != _initial,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-        children: [
-          Text(
-            'Starting values for a new ${widget.drink.toLowerCase()} recipe on '
-            '${widget.equipmentName}. Leave a setting empty if it depends on the coffee '
-            '(the grind usually does).',
-            style: t.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          if (widget.params.isEmpty)
-            Text('This equipment has no settings yet.', style: t.bodyMedium)
-          else
-            ParamValuesEditor(
-              params: widget.params,
-              values: _values,
-              onChanged: (valid) => setState(() => _valid = valid),
-            ),
-        ],
       ),
     );
   }
