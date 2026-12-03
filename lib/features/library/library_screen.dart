@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../domain/coffee_filter.dart';
 import '../../domain/enums.dart';
+import '../common/coffee_bean_icon.dart';
 import '../common/widgets.dart';
 import 'coffee_card.dart';
 import 'filter_sheet.dart';
@@ -348,7 +349,7 @@ class _Wordmark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.coffee, color: scheme.primary, size: 26),
+        CoffeeBeanIcon(color: scheme.primary, size: 26),
         const SizedBox(width: 8),
         Text.rich(
           TextSpan(children: [
