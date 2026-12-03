@@ -113,6 +113,7 @@ class _TastingEditorState extends ConsumerState<TastingEditor> {
               child: TagEditor(
                 tags: c.aromaTags,
                 addLabel: 'Add aromas',
+                title: 'Aromas',
                 onChanged: (v) => setState(() => c.aromaTags = v),
               ),
             ),
@@ -121,6 +122,7 @@ class _TastingEditorState extends ConsumerState<TastingEditor> {
               child: TagEditor(
                 tags: c.flavorTags,
                 addLabel: 'Add flavours',
+                title: 'Flavours',
                 onChanged: (v) => setState(() => c.flavorTags = v),
               ),
             ),

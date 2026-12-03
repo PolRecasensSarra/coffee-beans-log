@@ -20,11 +20,19 @@ import 'purchase_sheet.dart';
 import 'sensory_radar.dart';
 
 class CoffeeDetailScreen extends ConsumerStatefulWidget {
-  const CoffeeDetailScreen({super.key, required this.coffeeId, this.openPurchase = false});
+  const CoffeeDetailScreen({
+    super.key,
+    required this.coffeeId,
+    this.openPurchase = false,
+    this.justCreated = false,
+  });
   final int coffeeId;
 
   /// Opens the "new purchase" sheet right away (used after a re-scan).
   final bool openPurchase;
+
+  /// Arrived here from creating the coffee: confirm it and offer to log a bag.
+  final bool justCreated;
 
   @override
   ConsumerState<CoffeeDetailScreen> createState() => _CoffeeDetailScreenState();
@@ -37,6 +45,18 @@ class _CoffeeDetailScreenState extends ConsumerState<CoffeeDetailScreen> {
     if (widget.openPurchase) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showPurchaseSheet(context, coffeeId: widget.coffeeId);
+      });
+    }
+    if (widget.justCreated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showAppMessage(
+          context,
+          'Coffee added',
+          icon: Icons.check_circle_outline,
+          actionLabel: 'Log a bag',
+          onAction: () => showPurchaseSheet(context, coffeeId: widget.coffeeId),
+        );
       });
     }
   }
