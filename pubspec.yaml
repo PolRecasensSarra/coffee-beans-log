@@ -47,6 +47,7 @@ dependencies:
   shared_preferences: ^2.5.5
   intl: ^0.20.3
   sqflite: ^2.4.2+1
+  sqflite_common_ffi: ^2.4.0+3
   flutter_local_notifications: ^22.3.3
   timezone: ^0.11.2
 
@@ -60,7 +61,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  sqflite_common_ffi: ^2.4.0+3
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.7
 
