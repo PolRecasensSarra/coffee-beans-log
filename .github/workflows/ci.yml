@@ -18,8 +18,38 @@ env:
   FLUTTER_VERSION: '3.38.3'
 
 jobs:
+  # On pull requests, only run what the changed files can break. Pushes to
+  # main and releases (workflow_call from a tag push) always run everything.
+  # A skipped job still counts as passing for the required checks.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
+      android: ${{ github.event_name != 'pull_request' || steps.filter.outputs.android == 'true' }}
+    steps:
+      # A pull request checks out its merge commit: parent 1 is the current
+      # base, so this diff is exactly what merging would change.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - name: Detect changed areas
+        id: filter
+        if: github.event_name == 'pull_request'
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$files"
+          match() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          echo "code=$(match '^(lib/|test/|assets/|pubspec\.(yaml|lock)$|analysis_options\.yaml$|ci/check_coverage\.dart$|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "android=$(match '^(android/|pubspec\.lock$|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+
   checks:
     name: checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -53,9 +83,12 @@ jobs:
           path: coverage/lcov.info
           if-no-files-found: ignore
 
+  # Dart errors are caught by `checks`; this only proves the Android build
+  # (Gradle, plugins, native config) still works, so it runs alongside it.
   build-debug:
     name: build-debug
-    needs: checks
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -65,6 +98,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
