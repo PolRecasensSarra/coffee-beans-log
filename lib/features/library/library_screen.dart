@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,10 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../domain/coffee_filter.dart';
 import '../../domain/enums.dart';
+import '../../domain/models.dart';
 import '../common/coffee_bean_icon.dart';
 import '../common/widgets.dart';
 import 'coffee_card.dart';
 import 'filter_sheet.dart';
+import 'search_suggestions.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -20,6 +24,140 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// Non-null while picking two coffees to compare.
   List<int>? _compare;
+
+  // Search is a mode of the library, like iOS Mail or WhatsApp: the app bar
+  // becomes the field and everything else steps aside (filters, shelf, the
+  // add button), leaving only the field and what it finds. It looks through
+  // every coffee and leaves the library's own filters untouched, so closing
+  // it brings the library back exactly as it was.
+  bool _searching = false;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _query = '';
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _query = v.trim());
+    });
+    setState(() {}); // shows or hides the clear button
+  }
+
+  /// Puts [v] in the field and searches it.
+  void _fillSearch(String v) {
+    _debounce?.cancel();
+    _search.value = TextEditingValue(
+      text: v,
+      selection: TextSelection.collapsed(offset: v.length),
+    );
+    setState(() => _query = v.trim());
+  }
+
+  /// Empties the field and stays in it, ready for a new search.
+  void _clearSearch() {
+    _fillSearch('');
+    _searchFocus.requestFocus();
+  }
+
+  void _openSearch() => setState(() => _searching = true);
+
+  void _closeSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    _searchFocus.unfocus();
+    setState(() {
+      _query = '';
+      _searching = false;
+    });
+  }
+
+  void _rememberSearch() => ref.read(recentSearchesProvider.notifier).add(_search.text);
+
+  Widget _buildSearch(BuildContext context) {
+    return PopScope(
+      // Back closes the search first, then leaves the library.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeSearch();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Close search',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _closeSearch,
+          ),
+          titleSpacing: 0,
+          title: TextField(
+            controller: _search,
+            focusNode: _searchFocus,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: _onSearchChanged,
+            // Enter only puts the keyboard away: the results are already
+            // showing. It also keeps the search among the recent ones.
+            onSubmitted: (v) {
+              _fillSearch(v);
+              _rememberSearch();
+            },
+            decoration: const InputDecoration(
+              hintText: 'Name, roaster, origin, notes…',
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+            ),
+          ),
+          actions: [
+            if (_search.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close),
+                onPressed: _clearSearch,
+              ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1),
+            child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+        ),
+        body: _query.isEmpty
+            ? CustomScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: SearchSuggestions(
+                      onPick: _fillSearch,
+                      onRecent: (r) {
+                        _fillSearch(r);
+                        _rememberSearch();
+                        _searchFocus.unfocus();
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : _SearchResults(
+                query: _query,
+                onOpen: (id) {
+                  // A search that led somewhere is worth offering again.
+                  _rememberSearch();
+                  context.push('/coffee/$id');
+                },
+              ),
+      ),
+    );
+  }
 
   void _toggleCompare(int id) {
     final picked = _compare ?? [];
@@ -43,6 +181,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     final compare = _compare;
+    if (_searching && compare == null) return _buildSearch(context);
     return Scaffold(
       floatingActionButton: compare != null
           ? FloatingActionButton.extended(
@@ -74,26 +213,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     icon: const Icon(Icons.close),
                     onPressed: () => setState(() => _compare = null),
                   ),
-            title: compare == null
-                ? const _Wordmark()
-                : Text('Compare · ${compare.length}/2 selected'),
+            title: compare != null
+                ? Text('Compare · ${compare.length}/2 selected')
+                : const _Wordmark(),
             actions: compare != null
                 ? null
                 : [
                     IconButton(
                       tooltip: 'Search',
                       icon: const Icon(Icons.search),
-                      onPressed: () => context.push('/search'),
-                    ),
-                    Badge(
-                      isLabelVisible: filter.activeCount > 0,
-                      label: Text('${filter.activeCount}'),
-                      offset: const Offset(-4, 4),
-                      child: IconButton(
-                        tooltip: 'Filters',
-                        icon: const Icon(Icons.tune),
-                        onPressed: () => showFilterSheet(context),
-                      ),
+                      onPressed: _openSearch,
                     ),
                     const SizedBox(width: 4),
                   ],
@@ -110,27 +239,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       child: ListView(
                         scrollDirection: Axis.horizontal,
                         children: [
-                          if (filter.query.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InputChip(
-                                avatar: const Icon(Icons.search, size: 18),
-                                label: Text('“${filter.query}”'),
-                                tooltip: 'Edit search',
-                                deleteButtonTooltipMessage: 'Clear search',
-                                onPressed: () => context.push('/search'),
-                                onDeleted: () => notifier.setQuery(''),
-                              ),
-                            ),
-                          if (filter.activeCount > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InputChip(
-                                label: Text(plural(filter.activeCount, 'filter')),
-                                onDeleted: notifier.clear,
-                                onPressed: () => showFilterSheet(context),
-                              ),
-                            ),
+                          _FiltersChip(
+                            count: filter.activeCount,
+                            onPressed: () => showFilterSheet(context),
+                          ),
                           _QuickChip(
                             label: 'Specialty',
                             selected: filter.specialty == true,
@@ -195,13 +307,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       skipLoadingOnReload: true,
             data: (items) {
               if (items.isEmpty) {
-                final searching =
+                final narrowed =
                     filter.query.isNotEmpty || filter.activeCount > 0;
                 final shelfOnly = filter.shelf == ShelfView.onShelf;
                 return [
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: (!searching && shelfOnly && (ref.watch(statsProvider).value?.coffeeCount ?? 0) > 0)
+                    child: (!narrowed && shelfOnly && (ref.watch(statsProvider).value?.coffeeCount ?? 0) > 0)
                         ? EmptyState(
                             icon: Icons.inventory_2_outlined,
                             title: 'Your shelf is empty',
@@ -220,15 +332,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                             ]),
                           )
-                        : searching
+                        : narrowed
                         ? EmptyState(
-                            icon: Icons.search_off,
+                            icon: Icons.filter_alt_off_outlined,
                             title: 'No coffees match',
-                            message: 'Try another search or clear the filters.',
-                            action: OutlinedButton(
+                            message: 'No coffee here has everything the filters ask for.',
+                            // The one place outside the filter sheet that
+                            // offers to clear: here it is the way out.
+                            action: FilledButton.tonal(
                               onPressed: () => notifier
                                   .update(filter.clearFilters().copyWith(query: '')),
-                              child: const Text('Clear search'),
+                              child: const Text('Clear filters'),
                             ),
                           )
                         : EmptyState(
@@ -310,6 +424,67 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Search results: every coffee, whatever the library's filters and shelf,
+/// in the library's sort order.
+final _searchResultsProvider =
+    FutureProvider.autoDispose.family<List<CoffeeListItem>, String>((ref, query) {
+  ref.watch(dataRevisionProvider);
+  final (sort, reversed) =
+      ref.watch(filterProvider.select((f) => (f.sort, f.sortReversed)));
+  return ref
+      .watch(repositoryProvider)
+      .search(CoffeeFilter(query: query, sort: sort, sortReversed: reversed));
+});
+
+class _SearchResults extends ConsumerStatefulWidget {
+  const _SearchResults({required this.query, required this.onOpen});
+  final String query;
+  final ValueChanged<int> onOpen;
+
+  @override
+  ConsumerState<_SearchResults> createState() => _SearchResultsState();
+}
+
+class _SearchResultsState extends ConsumerState<_SearchResults> {
+  /// The last results, kept on screen while the next ones load so the list
+  /// does not flash at every key.
+  List<CoffeeListItem>? _shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final results = ref.watch(_searchResultsProvider(widget.query));
+    if (results.hasValue) _shown = results.value;
+    final items = _shown;
+    if (results.hasError && !results.hasValue) {
+      return EmptyState(
+          icon: Icons.error_outline, title: 'Something went wrong', message: '${results.error}');
+    }
+    if (items == null) return const SizedBox.shrink();
+    if (items.isEmpty) {
+      return const EmptyState(
+        icon: Icons.search_off,
+        title: 'No coffees match',
+        message: 'Try other words.',
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return ListView.separated(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: items.length + 1,
+      separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 6 : 10),
+      itemBuilder: (_, i) {
+        if (i == 0) {
+          return Text(plural(items.length, 'coffee'),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: scheme.outline));
+        }
+        final item = items[i - 1];
+        return CoffeeCard(item: item, onTap: () => widget.onOpen(item.coffee.id!));
+      },
     );
   }
 }
@@ -414,6 +589,31 @@ class _SortSheet extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Opens the filter sheet. Tinted, with the count, while filters are on.
+class _FiltersChip extends StatelessWidget {
+  const _FiltersChip({required this.count, required this.onPressed});
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = count > 0;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        tooltip: 'Filters',
+        avatar: Icon(Icons.tune, size: 18,
+            color: active ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+        label: Text(active ? 'Filters · $count' : 'Filters'),
+        backgroundColor: active ? scheme.secondaryContainer : null,
+        side: active ? BorderSide.none : null,
+        onPressed: onPressed,
       ),
     );
   }
