@@ -166,6 +166,40 @@ class CoffeeRepository {
     return rows.map((r) => r['country_code'] as String).toList();
   }
 
+  /// Most used tasting notes (roaster notes and flavour tags), most frequent
+  /// first, case-insensitively de-duplicated.
+  Future<List<String>> topTastingNotes({int limit = 12}) async {
+    final rows = await db.query('coffees', columns: ['roaster_notes', 'flavor_tags']);
+    final counts = <String, int>{};
+    final display = <String, String>{};
+    for (final r in rows) {
+      for (final col in ['roaster_notes', 'flavor_tags']) {
+        final raw = r[col];
+        if (raw is! String || raw.isEmpty) continue;
+        final Object? decoded;
+        try {
+          decoded = jsonDecode(raw);
+        } on FormatException {
+          continue;
+        }
+        if (decoded is! List) continue;
+        for (final v in decoded) {
+          final note = v.toString().trim();
+          if (note.isEmpty) continue;
+          final key = note.toLowerCase();
+          counts[key] = (counts[key] ?? 0) + 1;
+          display.putIfAbsent(key, () => note);
+        }
+      }
+    }
+    final keys = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    return [for (final k in keys.take(limit)) display[k]!];
+  }
+
   Future<List<String>> shops() async {
     final rows = await db.rawQuery(
         "SELECT DISTINCT shop FROM purchases WHERE shop IS NOT NULL AND shop != '' "

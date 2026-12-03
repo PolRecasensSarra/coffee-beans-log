@@ -9,6 +9,7 @@ import '../features/edit/coffee_edit_screen.dart';
 import '../features/equipment/equipment_edit_screen.dart';
 import '../features/equipment/equipment_list_screen.dart';
 import '../features/library/library_screen.dart';
+import '../features/library/library_search_screen.dart';
 import '../features/lookup/lookup_screen.dart';
 import '../features/recipes/recipe_screen.dart';
 import '../features/recipes/recipes_screen.dart';
@@ -52,6 +53,19 @@ final appRouter = GoRouter(
       path: '/add',
       builder: (_, state) =>
           CoffeeEditScreen(prefill: state.extra as LookupResult?),
+    ),
+    GoRoute(
+      path: '/search',
+      pageBuilder: (_, state) => CustomTransitionPage(
+        key: state.pageKey,
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
+        child: const LibrarySearchScreen(),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        ),
+      ),
     ),
     GoRoute(path: '/scan', builder: (_, _) => const ScannerScreen()),
     GoRoute(

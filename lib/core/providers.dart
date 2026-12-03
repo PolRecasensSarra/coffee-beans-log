@@ -155,6 +155,47 @@ final usedCountriesProvider = FutureProvider<List<String>>((ref) {
   return ref.watch(repositoryProvider).usedCountryCodes();
 });
 
+final tastingNotesProvider = FutureProvider<List<String>>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(repositoryProvider).topTastingNotes();
+});
+
+/// Library searches the user confirmed, newest first. Kept on the device.
+class RecentSearchesNotifier extends Notifier<List<String>> {
+  static const key = 'recentSearches';
+  static const max = 8;
+
+  SharedPreferences get _prefs => ref.read(sharedPrefsProvider);
+
+  @override
+  List<String> build() => ref.watch(sharedPrefsProvider).getStringList(key) ?? const [];
+
+  Future<void> add(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    final next = [
+      q,
+      ...state.where((s) => s.toLowerCase() != q.toLowerCase()),
+    ].take(max).toList();
+    state = next;
+    await _prefs.setStringList(key, next);
+  }
+
+  Future<void> remove(String query) async {
+    final next = state.where((s) => s != query).toList();
+    state = next;
+    await _prefs.setStringList(key, next);
+  }
+
+  Future<void> clear() async {
+    state = const [];
+    await _prefs.remove(key);
+  }
+}
+
+final recentSearchesProvider =
+    NotifierProvider<RecentSearchesNotifier, List<String>>(RecentSearchesNotifier.new);
+
 final shopsProvider = FutureProvider<List<String>>((ref) {
   ref.watch(dataRevisionProvider);
   return ref.watch(repositoryProvider).shops();
