@@ -157,7 +157,7 @@ final usedCountriesProvider = FutureProvider<List<String>>((ref) {
 
 final tastingNotesProvider = FutureProvider<List<String>>((ref) {
   ref.watch(dataRevisionProvider);
-  return ref.watch(repositoryProvider).topTastingNotes();
+  return ref.watch(repositoryProvider).tastingNotes();
 });
 
 /// Library searches the user confirmed, newest first. Kept on the device.

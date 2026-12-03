@@ -166,14 +166,15 @@ class CoffeeRepository {
     return rows.map((r) => r['country_code'] as String).toList();
   }
 
-  /// Most used tasting notes (roaster notes and flavour tags), most frequent
-  /// first, case-insensitively de-duplicated.
-  Future<List<String>> topTastingNotes({int limit = 12}) async {
-    final rows = await db.query('coffees', columns: ['roaster_notes', 'flavor_tags']);
+  /// Every tasting note used (roaster notes, flavour and aroma tags), most
+  /// frequent first, case-insensitively de-duplicated.
+  Future<List<String>> tastingNotes() async {
+    const cols = ['roaster_notes', 'flavor_tags', 'aroma_tags'];
+    final rows = await db.query('coffees', columns: cols);
     final counts = <String, int>{};
     final display = <String, String>{};
     for (final r in rows) {
-      for (final col in ['roaster_notes', 'flavor_tags']) {
+      for (final col in cols) {
         final raw = r[col];
         if (raw is! String || raw.isEmpty) continue;
         final Object? decoded;
@@ -197,7 +198,7 @@ class CoffeeRepository {
         final byCount = counts[b]!.compareTo(counts[a]!);
         return byCount != 0 ? byCount : a.compareTo(b);
       });
-    return [for (final k in keys.take(limit)) display[k]!];
+    return [for (final k in keys) display[k]!];
   }
 
   Future<List<String>> shops() async {

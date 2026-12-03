@@ -104,6 +104,28 @@ void main() {
       expect(find.widgetWithText(InputChip, '“kenya”'), findsOneWidget);
     });
 
+    testWidgets('long suggestion groups reveal the rest on demand', (tester) async {
+      await _pumpApp(tester, seed: (r) async {
+        await r.saveCoffee(Coffee(name: 'Many notes', roasterNotes: [
+          for (final n in ['Apple', 'Berry', 'Cacao', 'Date', 'Earl grey', 'Fig', 'Guava',
+              'Honey', 'Iris', 'Jam', 'Kiwi', 'Lime'])
+            n,
+          'Nuts',
+          'Plum',
+        ]));
+      });
+      await tester.tap(find.byTooltip('Search'));
+      await _settle(tester);
+      expect(find.widgetWithText(ActionChip, 'Lime'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Nuts'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ActionChip, '+2 more'));
+      await tester.pump();
+      expect(find.widgetWithText(ActionChip, 'Nuts'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Plum'), findsOneWidget);
+      expect(find.widgetWithText(ActionChip, 'Show less'), findsOneWidget);
+    });
+
     testWidgets('a suggestion fills the search field', (tester) async {
       await _pumpApp(tester, seed: _seedTwo);
       await tester.tap(find.byTooltip('Search'));
