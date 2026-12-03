@@ -6,10 +6,19 @@ import '../common/widgets.dart';
 
 /// Editable list of flavour tags with a flavour-wheel picker.
 class TagEditor extends StatelessWidget {
-  const TagEditor({super.key, required this.tags, required this.onChanged, this.addLabel = 'Add notes'});
+  const TagEditor({
+    super.key,
+    required this.tags,
+    required this.onChanged,
+    this.addLabel = 'Add notes',
+    this.title = 'Tasting notes',
+  });
   final List<String> tags;
   final ValueChanged<List<String>> onChanged;
   final String addLabel;
+
+  /// Heading of the picker sheet, e.g. "Aromas" or "Flavours".
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +38,7 @@ class TagEditor extends StatelessWidget {
               isScrollControlled: true,
               showDragHandle: true,
               useSafeArea: true,
-              builder: (_) => _TagPickerSheet(initial: tags),
+              builder: (_) => _TagPickerSheet(initial: tags, title: title),
             );
             if (result != null) onChanged(result);
           },
@@ -40,8 +49,9 @@ class TagEditor extends StatelessWidget {
 }
 
 class _TagPickerSheet extends StatefulWidget {
-  const _TagPickerSheet({required this.initial});
+  const _TagPickerSheet({required this.initial, required this.title});
   final List<String> initial;
+  final String title;
 
   @override
   State<_TagPickerSheet> createState() => _TagPickerSheetState();
@@ -73,77 +83,86 @@ class _TagPickerSheetState extends State<_TagPickerSheet> {
       expand: false,
       initialChildSize: 0.85,
       maxChildSize: 0.95,
-      builder: (context, scroll) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: TextField(
-              controller: _search,
-              autofocus: false,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Search or type a custom note',
+      // The sheet shrinks above the keyboard, so the list scrolls and the
+      // header with "Done" stays in view while typing.
+      builder: (context, scroll) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+              child: Row(children: [
+                Expanded(
+                  child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, selected),
+                  child: Text(selected.isEmpty ? 'Done' : 'Done (${selected.length})'),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                controller: _search,
+                autofocus: false,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search or type a custom note',
+                ),
+                onChanged: (_) => setState(() {}),
+                // Keep the keyboard open after Enter, so the next note can be
+                // typed straight away.
+                onEditingComplete: () {},
+                onSubmitted: (v) {
+                  if (v.trim().isNotEmpty && !_has(v.trim())) _toggle(v.trim());
+                  _search.clear();
+                  setState(() {});
+                },
               ),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (v) {
-                if (v.trim().isNotEmpty && !_has(v.trim())) _toggle(v.trim());
-                _search.clear();
-                setState(() {});
-              },
             ),
-          ),
-          if (custom.isNotEmpty && !exists && !_has(custom))
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: Text('Add "$custom"'),
-              onTap: () {
-                _toggle(custom);
-                _search.clear();
-              },
-            ),
-          Expanded(
-            child: ListView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              children: [
-                if (selected.isNotEmpty) ...[
-                  const SectionLabel('Selected'),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final t in selected)
-                      FlavorTagChip(tag: t, onDeleted: () => _toggle(t)),
-                  ]),
-                ],
-                for (final cat in FlavorCategory.values)
-                  if (cat.descriptors.any((d) => q.isEmpty || d.toLowerCase().contains(q))) ...[
-                    SectionLabel(cat.label),
+            if (custom.isNotEmpty && !exists && !_has(custom))
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: Text('Add "$custom"'),
+                onTap: () {
+                  _toggle(custom);
+                  _search.clear();
+                },
+              ),
+            Expanded(
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                children: [
+                  if (selected.isNotEmpty) ...[
+                    const SectionLabel('Selected'),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final d in cat.descriptors)
-                        if (q.isEmpty || d.toLowerCase().contains(q))
-                          FilterChip(
-                            label: Text(d),
-                            selected: _has(d),
-                            selectedColor: cat.color.withValues(alpha: 0.3),
-                            onSelected: (_) => _toggle(d),
-                          ),
+                      for (final t in selected)
+                        FlavorTagChip(tag: t, onDeleted: () => _toggle(t)),
                     ]),
                   ],
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(context, selected),
-                  child: Text('Done (${selected.length})'),
-                ),
+                  for (final cat in FlavorCategory.values)
+                    if (cat.descriptors.any((d) => q.isEmpty || d.toLowerCase().contains(q))) ...[
+                      SectionLabel(cat.label),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final d in cat.descriptors)
+                          if (q.isEmpty || d.toLowerCase().contains(q))
+                            FilterChip(
+                              label: Text(d),
+                              selected: _has(d),
+                              selectedColor: cat.color.withValues(alpha: 0.3),
+                              onSelected: (_) => _toggle(d),
+                            ),
+                      ]),
+                    ],
+                ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     );
   }
@@ -178,29 +197,33 @@ class _CountryPickerState extends State<_CountryPicker> {
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.8,
-      builder: (context, scroll) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: TextField(
-              decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search), hintText: 'Search country'),
-              onChanged: (v) => setState(() => q = v),
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              controller: scroll,
-              itemCount: list.length,
-              itemBuilder: (_, i) => ListTile(
-                leading: Text(list[i].flag, style: const TextStyle(fontSize: 24)),
-                title: Text(list[i].name),
-                subtitle: Text(list[i].continent),
-                onTap: () => Navigator.pop(context, list[i].code),
+      builder: (context, scroll) => Padding(
+        // Keep the results above the keyboard while searching.
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search), hintText: 'Search country'),
+                onChanged: (v) => setState(() => q = v),
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView.builder(
+                controller: scroll,
+                itemCount: list.length,
+                itemBuilder: (_, i) => ListTile(
+                  leading: Text(list[i].flag, style: const TextStyle(fontSize: 24)),
+                  title: Text(list[i].name),
+                  subtitle: Text(list[i].continent),
+                  onTap: () => Navigator.pop(context, list[i].code),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
