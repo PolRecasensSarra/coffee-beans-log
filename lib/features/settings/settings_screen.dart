@@ -57,35 +57,6 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _editApiKey(BuildContext context, WidgetRef ref, String current) async {
-    final ctrl = TextEditingController(text: current);
-    final value = await showDialog<String>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('coffeeDB API key'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-                'Optional. Request a free non-commercial key at coffeedb.pro to search specialty coffee lots by name. '
-                'The key is stored only on this phone.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              decoration: const InputDecoration(hintText: 'cdb_live_…'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('Remove')),
-          FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (value != null) await ref.read(settingsProvider.notifier).setCoffeeDbApiKey(value);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
@@ -193,16 +164,6 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Open Food Facts'),
             subtitle: const Text('Barcode and name lookup · free, open data (ODbL)'),
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.key_outlined),
-            title: const Text('coffeeDB API key'),
-            subtitle: Text(s.hasCoffeeDb
-                ? 'Configured · specialty lot search enabled'
-                : 'Not set · optional'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _editApiKey(context, ref, s.coffeeDbApiKey),
-          ),
           const SectionLabel('Backup'),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -223,9 +184,8 @@ class SettingsScreen extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),
             title: const Text('Remembrew'),
-            subtitle: Text(
-                'Product data from Open Food Facts (openfoodfacts.org, ODbL). '
-                'Specialty data by coffeeDB (coffeedb.pro).'),
+            subtitle: const Text(
+                'Product data from Open Food Facts (openfoodfacts.org, ODbL).'),
             onTap: () => showLicensePage(context: context, applicationName: 'Remembrew'),
           ),
         ],

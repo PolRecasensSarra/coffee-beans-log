@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/backup_service.dart';
 import '../data/coffee_repository.dart';
-import '../data/remote/coffee_db_client.dart';
 import '../data/remote/open_food_facts_client.dart';
 import '../domain/coffee_filter.dart';
 import '../domain/enums.dart';
@@ -31,14 +30,12 @@ final dataRevisionProvider = StreamProvider<int>(
 class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
-    this.coffeeDbApiKey = '',
     this.currency = 'EUR',
     this.freshness = false,
     this.freshnessNotifications = false,
   });
 
   final ThemeMode themeMode;
-  final String coffeeDbApiKey;
   final String currency;
 
   /// Freshness is always shown when a bag has a roast date. Kept for
@@ -48,18 +45,14 @@ class AppSettings {
   /// Optional Android reminders about freshness.
   final bool freshnessNotifications;
 
-  bool get hasCoffeeDb => coffeeDbApiKey.trim().isNotEmpty;
-
   AppSettings copyWith({
     ThemeMode? themeMode,
-    String? coffeeDbApiKey,
     String? currency,
     bool? freshness,
     bool? freshnessNotifications,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
-        coffeeDbApiKey: coffeeDbApiKey ?? this.coffeeDbApiKey,
         currency: currency ?? this.currency,
         freshness: freshness ?? this.freshness,
         freshnessNotifications: freshnessNotifications ?? this.freshnessNotifications,
@@ -68,7 +61,6 @@ class AppSettings {
 
 class SettingsNotifier extends Notifier<AppSettings> {
   static const _theme = 'themeMode';
-  static const _key = 'coffeeDbApiKey';
   static const _currency = 'currency';
   static const freshnessKey = 'freshness';
   static const freshnessNotificationsKey = 'freshnessNotifications';
@@ -87,7 +79,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
         (m) => m.name == p.getString(_theme),
         orElse: () => ThemeMode.system,
       ),
-      coffeeDbApiKey: p.getString(_key) ?? '',
       currency: p.getString(_currency) ?? 'EUR',
       freshness: p.getBool(freshnessKey) ?? false,
       freshnessNotifications: p.getBool(freshnessNotificationsKey) ?? false,
@@ -110,11 +101,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(themeMode: m);
   }
 
-  Future<void> setCoffeeDbApiKey(String v) async {
-    await _prefs.setString(_key, v.trim());
-    state = state.copyWith(coffeeDbApiKey: v.trim());
-  }
-
   Future<void> setCurrency(String v) async {
     await _prefs.setString(_currency, v);
     state = state.copyWith(currency: v);
@@ -127,12 +113,6 @@ final settingsProvider =
 // -------------------------------------------------------------- remote APIs
 
 final openFoodFactsProvider = Provider((ref) => OpenFoodFactsClient());
-
-/// Null when no coffeeDB API key is configured.
-final coffeeDbProvider = Provider<CoffeeDbClient?>((ref) {
-  final key = ref.watch(settingsProvider.select((s) => s.coffeeDbApiKey));
-  return key.isEmpty ? null : CoffeeDbClient(apiKey: key);
-});
 
 final backupServiceProvider =
     Provider((ref) => BackupService(ref.watch(repositoryProvider)));

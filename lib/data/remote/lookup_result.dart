@@ -3,7 +3,6 @@ import '../../domain/models.dart';
 enum LookupSource {
   library('My library'),
   openFoodFacts('Open Food Facts'),
-  coffeeDb('coffeeDB'),
 
   /// Typed by the user (only a barcode or name carried over).
   manual('Manual');

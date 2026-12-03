@@ -475,7 +475,7 @@ void showAddCoffeeSheet(BuildContext context) {
           ListTile(
             leading: const Icon(Icons.travel_explore),
             title: const Text('Search by name'),
-            subtitle: const Text('Your library, Open Food Facts and coffeeDB'),
+            subtitle: const Text('Your library and Open Food Facts'),
             onTap: () {
               Navigator.pop(sheet);
               context.push('/lookup');

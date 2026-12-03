@@ -1,4 +1,3 @@
-import 'package:remembrew/data/remote/coffee_db_client.dart';
 import 'package:remembrew/data/remote/open_food_facts_client.dart';
 import 'package:remembrew/domain/enums.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,35 +31,6 @@ void main() {
     });
     expect(r.coffee.form, CoffeeForm.ground);
     expect(r.coffee.isDecaf, isTrue);
-  });
-
-  test('coffeeDB lot maps to a specialty coffee', () {
-    final r = CoffeeDbClient.parseLot({
-      'name': 'Kieni AA',
-      'roaster_name': 'Tim Wendelboe',
-      'country_code': 'ke',
-      'region': 'Nyeri',
-      'subregion': 'Karatina',
-      'altitude_masl': 1750,
-      'variety_id': 'sl28',
-      'process_id': 'washed',
-      'harvest_year': 2025,
-      'cupping_score': 88.5,
-      'tasting_notes': ['blackcurrant', 'brown sugar'],
-      'roast_level': 'light',
-      'coffeedb_url': 'https://coffeedb.pro/coffees/1',
-    });
-    final c = r.coffee;
-    expect(c.isSpecialty, isTrue);
-    expect(c.scaScore, 88.5);
-    expect(c.roastLevel, RoastLevel.light);
-    expect(c.process, ProcessMethod.washed);
-    expect(c.origins.single.countryCode, 'KE');
-    expect(c.origins.single.region, 'Nyeri, Karatina');
-    expect(c.altitudeLabel, '1750 masl');
-    expect(c.varieties, 'SL28');
-    expect(c.roasterNotes, ['Blackcurrant', 'Brown Sugar']);
-    expect(c.sourceUrl, isNotNull);
   });
 
   test('Open Food Facts search hit (list fields, lang prefixes) is parsed', () {

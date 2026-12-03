@@ -28,7 +28,6 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
   late final _query = TextEditingController(text: widget.initialQuery ?? '');
   List<CoffeeListItem> _local = const [];
   final _off = _SourceState();
-  final _cdb = _SourceState();
   bool _searched = false;
 
   @override
@@ -74,16 +73,11 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
       }
     }
 
-    final cdb = ref.read(coffeeDbProvider);
-    await Future.wait([
-      run(_off, () => ref.read(openFoodFactsProvider).searchByName(q)),
-      if (cdb != null) run(_cdb, () => cdb.search(q)),
-    ]);
+    await run(_off, () => ref.read(openFoodFactsProvider).searchByName(q));
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasCdb = ref.watch(coffeeDbProvider) != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Search by name')),
       body: ListView(
@@ -119,7 +113,7 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
               child: EmptyState(
                 icon: Icons.travel_explore,
                 title: 'Find your coffee',
-                message: 'We search your library, Open Food Facts and, if you added an API key, coffeeDB.',
+                message: 'We search your library and Open Food Facts.',
               ),
             ),
           if (_searched) ...[
@@ -131,21 +125,7 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
                   child: CoffeeCard(item: item),
                 ),
             ],
-            if (hasCdb) _SourceSection(title: 'coffeeDB · specialty lots', state: _cdb, credit: true),
             _SourceSection(title: 'Open Food Facts', state: _off),
-            if (!hasCdb)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.key_outlined),
-                    title: const Text('Want specialty data?'),
-                    subtitle: const Text(
-                        'Add a free coffeeDB API key in Settings to search thousands of specialty lots.'),
-                    onTap: () => context.go('/settings'),
-                  ),
-                ),
-              ),
           ],
         ],
       ),
@@ -154,10 +134,9 @@ class _LookupScreenState extends ConsumerState<LookupScreen> {
 }
 
 class _SourceSection extends StatelessWidget {
-  const _SourceSection({required this.title, required this.state, this.credit = false});
+  const _SourceSection({required this.title, required this.state});
   final String title;
   final _SourceState state;
-  final bool credit;
 
   @override
   Widget build(BuildContext context) {
@@ -175,12 +154,6 @@ class _SourceSection extends StatelessWidget {
           const Text('No results.')
         else
           for (final r in state.results) _ResultTile(result: r),
-        if (credit && state.results.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Powered by coffeeDB · coffeedb.pro',
-                style: Theme.of(context).textTheme.labelSmall),
-          ),
       ],
     );
   }

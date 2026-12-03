@@ -25,7 +25,7 @@ This is a Pro feature (part of the Pro plan).
 1. *Add coffee → Read label* (also offered after a barcode scan when Open Food Facts has little or nothing).
 2. Take one or more photos (front and back of the bag). The text is recognised **on the phone**: no internet, nothing leaves the device.
 3. A **review screen** lists every detected field with the text it came from and a confidence mark. The user ticks or edits each one before anything is saved. Nothing is written silently.
-4. Accepted fields prefill the normal *New coffee* form (same flow as Open Food Facts / coffeeDB today).
+4. Accepted fields prefill the normal *New coffee* form (same flow as Open Food Facts today).
 
 ### Technical approach
 - **Text recognition:** Google ML Kit Text Recognition v2 (`google_mlkit_text_recognition`), on-device, Latin script. Free, works offline, good on printed labels. Android first; iOS works with the same package.

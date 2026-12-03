@@ -217,7 +217,7 @@ class _DetailView extends ConsumerWidget {
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.link),
                       title: Text(c.sourceUrl!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: const Text('Data by coffeeDB'),
+                      subtitle: const Text('Source'),
                     ),
                 ],
                 const SizedBox(height: 12),

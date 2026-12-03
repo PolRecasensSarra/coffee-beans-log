@@ -354,9 +354,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.auto_awesome),
                     title: Text('Prefilled from ${widget.prefill!.source.label}'),
-                    subtitle: Text(widget.prefill!.source == LookupSource.coffeeDb
-                        ? 'Data by coffeeDB · review before saving'
-                        : 'Review and complete the details'),
+                    subtitle: const Text('Review and complete the details'),
                   ),
                 ),
               ),
