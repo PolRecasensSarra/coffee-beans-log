@@ -42,6 +42,7 @@ final appRouter = GoRouter(
           CoffeeDetailScreen(
         coffeeId: int.parse(state.pathParameters['id']!),
         openPurchase: state.uri.queryParameters['purchase'] == '1',
+        justCreated: state.uri.queryParameters['created'] == '1',
       ),
     ),
     GoRoute(

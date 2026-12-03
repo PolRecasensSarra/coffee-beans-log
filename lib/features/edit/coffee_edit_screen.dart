@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/providers.dart';
 import '../../data/photo_storage.dart';
@@ -51,14 +50,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   final _personal = TextEditingController();
   final List<TextEditingController> _regions = [];
 
-  // First purchase (new coffees only)
-  final _price = TextEditingController();
-  final _weight = TextEditingController();
-  final _shop = TextEditingController();
-  DateTime _purchaseDate = DateTime.now();
-  DateTime? _roastDate;
-  bool _logPurchase = true;
-
   String? _originalPhoto;
 
   /// Photos copied into app storage while this form is open. Any that do
@@ -73,9 +64,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     super.initState();
     if (_isNew) {
       _load(widget.prefill?.coffee.copy() ?? Coffee());
-      if (widget.prefill?.weightG != null) {
-        _weight.text = '${widget.prefill!.weightG}';
-      }
     } else {
       ref.read(repositoryProvider).getCoffee(widget.coffeeId!).then((c) {
         if (mounted && c != null) setState(() => _load(c.copy()));
@@ -121,12 +109,9 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       [for (final r in _regions) r.text],
       for (final t in [
         _name, _roaster, _barcode, _sca, _altMin, _altMax, _varieties, _producer,
-        _harvest, _arabica, _aromaNotes, _flavorNotes, _personal, _price, _weight, _shop,
+        _harvest, _arabica, _aromaNotes, _flavorNotes, _personal,
       ])
         t.text,
-      _purchaseDate.millisecondsSinceEpoch,
-      _roastDate?.millisecondsSinceEpoch,
-      _logPurchase,
     ]);
   }
 
@@ -134,8 +119,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   void dispose() {
     for (final c in [
       _name, _roaster, _barcode, _sca, _altMin, _altMax, _varieties, _producer,
-      _harvest, _arabica, _aromaNotes, _flavorNotes, _personal, _price, _weight,
-      _shop, ..._regions,
+      _harvest, _arabica, _aromaNotes, _flavorNotes, _personal, ..._regions,
     ]) {
       c.dispose();
     }
@@ -276,20 +260,9 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     for (final p in _sessionPhotos) {
       if (p != c.photoPath) await PhotoStorage.delete(p);
     }
-    if (_isNew && _logPurchase) {
-      await repo.savePurchase(Purchase(
-        coffeeId: id,
-        date: _purchaseDate,
-        price: _double(_price),
-        weightG: _int(_weight),
-        shop: _text(_shop),
-        roastDate: _roastDate,
-        currency: ref.read(settingsProvider).currency,
-      ));
-    }
     if (!mounted) return;
     if (_isNew) {
-      context.pushReplacement('/coffee/$id');
+      context.pushReplacement('/coffee/$id?created=1');
     } else {
       context.pop();
     }
@@ -314,23 +287,8 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final roasters = ref.watch(roastersProvider).value ?? const [];
-    final df = DateFormat.yMMMd();
     final sca = _double(_sca);
     final scoredSpecialty = sca != null && sca >= 80;
-
-    Widget dateField(DateTime? value, ValueChanged<DateTime> onPicked, {bool optional = true}) =>
-        PickerField(
-          value: value == null ? null : df.format(value),
-          placeholder: optional ? 'Not set' : 'Choose',
-          onTap: () async {
-            final d = await showDatePicker(
-                context: context,
-                initialDate: value ?? DateTime.now(),
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now());
-            if (d != null) setState(() => onPicked(d));
-          },
-        );
 
     return FormScaffold(
       title: _isNew ? 'New coffee' : 'Edit coffee',
@@ -628,66 +586,17 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 label: "Roaster's tasting notes",
                 child: TagEditor(
                   tags: c.roasterNotes,
+                  title: "Roaster's notes",
                   onChanged: (v) => setState(() => c.roasterNotes = v),
                 ),
               ),
             ]),
 
-            // ------------------------------------------------- purchase
             if (_isNew)
-              FormSection(title: 'This bag', icon: Icons.shopping_bag_outlined, children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Log this purchase'),
-                  value: _logPurchase,
-                  onChanged: (v) => setState(() => _logPurchase = v),
-                ),
-                if (_logPurchase) ...[
-                  Labeled(
-                    label: 'Roast date',
-                    child: dateField(_roastDate, (d) => _roastDate = d),
-                  ),
-                  Labeled(
-                    label: 'Purchase date',
-                    child: dateField(_purchaseDate, (d) => _purchaseDate = d, optional: false),
-                  ),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(
-                      child: Labeled(
-                        label: 'Price',
-                        child: TextField(
-                          controller: _price,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration:
-                              InputDecoration(suffixText: ref.watch(settingsProvider).currency),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Labeled(
-                        label: 'Weight',
-                        child: TextField(
-                          controller: _weight,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(suffixText: 'g'),
-                        ),
-                      ),
-                    ),
-                  ]),
-                  Labeled(
-                    label: 'Shop',
-                    child: TextField(
-                      controller: _shop,
-                      textCapitalization: TextCapitalization.words,
-                    ),
-                  ),
-                ],
-              ]),
-            Text(
-              'After saving, rate it and add how you brew it from the coffee sheet.',
-              style: t.bodySmall,
-            ),
+              Text(
+                'After saving, log your bag, rate it and add how you brew it from the coffee sheet.',
+                style: t.bodySmall,
+              ),
             if (!_isNew) DeleteButton(label: 'Delete coffee', onPressed: _delete),
           ],
         ),
