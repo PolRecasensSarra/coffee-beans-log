@@ -31,6 +31,10 @@ void main() {
       expect(categoryOfTag('  dark CHOCOLATE '), FlavorCategory.nuttyCocoa);
       expect(categoryOfTag('Cane sugar'), FlavorCategory.sweet);
       expect(categoryOfTag('Earl grey'), FlavorCategory.floral);
+      expect(categoryOfTag('Pomegranate'), FlavorCategory.fruity);
+      expect(categoryOfTag('Malic acid'), FlavorCategory.sourFermented);
+      expect(categoryOfTag('Hay-like'), FlavorCategory.greenVegetative);
+      expect(categoryOfTag('Brown roast'), FlavorCategory.roasted);
     });
 
     test('custom tags have no category', () {
