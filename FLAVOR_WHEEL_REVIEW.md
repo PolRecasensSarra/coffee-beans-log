@@ -1,6 +1,22 @@
 # Revisión de `flavor_wheel.dart` frente a la rueda oficial SCA/WCR (2016)
 
-Este documento revisa en qué categoría está cada descriptor de [lib/domain/flavor_wheel.dart](lib/domain/flavor_wheel.dart). Solo contiene la propuesta: **no hay cambios de código**. Los cambios se aplican en un paso posterior, si se aprueban.
+Este documento revisa en qué categoría está cada descriptor de [lib/domain/flavor_wheel.dart](lib/domain/flavor_wheel.dart). Al principio era solo una propuesta; los cambios ya están aplicados (ver *Estado*).
+
+## Estado (3 de diciembre de 2026)
+
+Aplicado. `Bergamot` se movió a Fruity y de la sección 4 se añadieron los descriptores concretos que se usan para describir cafés:
+
+- **Fruity**: Coconut, Pomegranate
+- **Sweet**: Caramelized
+- **Spices**: Pungent
+- **Roasted**: Grain, Brown roast
+- **Sour / Fermented**: Sour, Citric acid, Malic acid, Alcohol
+- **Green / Vegetative**: Peapod, Beany, Under-ripe, Hay-like
+
+No se añaden:
+- Los nombres de familia, porque repiten la categoría (Floral, Nutty, Dried fruit, Other fruit, Brown spice, Vegetative, Herb-like, Overall sweet, Sweet aromatics, Sour aromatics).
+- Las variantes de descriptores que ya existen (Peanuts → `Peanut`, Pepper → `Black pepper`, Vanillin → `Vanilla`).
+- Los defectos (Acrid, Ashy, Butyric acid, Isovaleric acid, Raw, Dark green y toda la rama Other / Chemical y Papery / Musty).
 
 ## 1. Referencia: rueda oficial en 3 anillos
 

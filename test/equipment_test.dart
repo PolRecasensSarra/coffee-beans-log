@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/features/equipment/equipment_edit_screen.dart';
@@ -93,7 +95,7 @@ void main() {
       expect(back.position, 2);
       expect(back.params.map((p) => p.key), e.params.map((p) => p.key));
       expect(back.drinks, ['Filter']);
-      expect(back.defaultsFor('Filter'), e.defaultsFor('Filter'));
+      expect(back.drinkVolumes, e.drinkVolumes);
     });
 
     test('unknown type and missing JSON read safely', () {
@@ -101,15 +103,34 @@ void main() {
       expect(e.type, EquipmentType.other);
       expect(e.params, isEmpty);
       expect(e.drinks, isEmpty);
-      expect(e.drinkDefaults, isEmpty);
+      expect(e.drinkVolumes, isEmpty);
       expect(e.position, 0);
     });
 
-    test('defaultsFor returns a copy and empty for unknown drinks', () {
-      final e = magnificaStartPreset();
-      e.defaultsFor('Espresso')['volume'] = 999;
-      expect(e.defaultsFor('Espresso')['volume'], 40);
-      expect(e.defaultsFor('Cortado'), isEmpty);
+    test('drink volumes survive a row round trip', () {
+      final e = magnificaStartPreset()..drinkVolumes = {'Espresso': 37.5};
+      expect(Equipment.fromRow(e.toRow()).drinkVolumes, {'Espresso': 37.5});
+    });
+
+    test('old rows with every default per drink keep only the volume', () {
+      final row = magnificaStartPreset().toRow()
+        ..['defaults_json'] = jsonEncode({
+          'Espresso': {'temperature': 2, 'volume': 45},
+          'Long': {'temperature': 2},
+          'Bad': {'volume': 'x'},
+        });
+      expect(Equipment.fromRow(row).drinkVolumes, {'Espresso': 45});
+      final noVolume = Equipment.fromTemplate(EquipmentType.espressoMachine).toRow()
+        ..['defaults_json'] = jsonEncode({'Espresso': {'dose': 18}});
+      expect(Equipment.fromRow(noVolume).drinkVolumes, isEmpty);
+    });
+
+    test('volumeParam: the volume setting, else a number in ml', () {
+      expect(magnificaStartPreset().volumeParam!.key, 'volume');
+      final e = Equipment.fromTemplate(EquipmentType.espressoMachine);
+      expect(e.volumeParam, isNull);
+      e.params.add(EquipmentParam(key: 'p1', label: 'Cup', kind: ParamKind.number, unit: 'ml'));
+      expect(e.volumeParam!.key, 'p1');
     });
 
     test('param looks up by key', () {
@@ -122,10 +143,10 @@ void main() {
       final a = Equipment.fromTemplate(EquipmentType.espressoMachine);
       final b = Equipment.fromTemplate(EquipmentType.espressoMachine);
       a.params.first.label = 'Changed';
-      a.drinkDefaults['Espresso']!['dose'] = 20;
+      a.drinkVolumes['Espresso'] = 20;
       a.drinks.add('Cortado');
       expect(b.params.first.label, 'Dose');
-      expect(b.defaultsFor('Espresso')['dose'], 18);
+      expect(b.drinkVolumes, isEmpty);
       expect(b.drinks, ['Espresso', 'Ristretto', 'Lungo']);
       expect(a.name, '');
     });
@@ -148,15 +169,16 @@ void main() {
   group('templates and defaults', () {
     test('templates carry standard starting values; grind is never prefilled', () {
       final e = Equipment.fromTemplate(EquipmentType.espressoMachine, name: 'Gaggia');
-      expect(e.defaultsFor('Espresso'), {'dose': 18, 'yield': 36, 'time': 28, 'water_temp': 93});
+      expect(recipeStartValues(e, 'Espresso'),
+          {'dose': 18, 'yield': 36, 'time': 28, 'water_temp': 93});
       final v60 = Equipment.fromTemplate(EquipmentType.pourOver, name: 'V60');
-      expect(v60.defaultsFor('Filter')['water'], 250);
+      expect(recipeStartValues(v60, 'Filter')['water'], 250);
       for (final t in EquipmentType.values) {
         for (final d in templateFor(t).defaults.values) {
           expect(d.containsKey('grind'), isFalse);
         }
       }
-      expect(magnificaStartPreset().defaultsFor('Espresso')['volume'], 40);
+      expect(magnificaStartPreset().drinkVolumes['Espresso'], 40);
     });
 
     test('every template is consistent: unique keys, defaults only for its drinks and params',
@@ -183,14 +205,13 @@ void main() {
     });
 
     test('standardDefaultsFor: Magnifica values for the Magnifica', () {
-      final m = magnificaStartPreset()..drinkDefaults = {};
+      final m = magnificaStartPreset()..drinkVolumes = {};
       expect(standardDefaultsFor(m), magnificaDefaults);
     });
 
     test('standardDefaultsFor: template values only for drinks and params it has', () {
       final e = Equipment.fromTemplate(EquipmentType.espressoMachine)
-        ..drinks = ['Espresso', 'Cortado']
-        ..drinkDefaults = {};
+        ..drinks = ['Espresso', 'Cortado'];
       e.params.removeWhere((p) => p.key == 'time');
       expect(standardDefaultsFor(e), {
         'Espresso': {'dose': 18, 'yield': 36, 'water_temp': 93},
@@ -198,8 +219,23 @@ void main() {
     });
 
     test('standardDefaultsFor: a super-automatic with other drinks uses its template', () {
-      final e = Equipment.fromTemplate(EquipmentType.superAutomatic)..drinkDefaults = {};
+      final e = Equipment.fromTemplate(EquipmentType.superAutomatic);
       expect(standardDefaultsFor(e)['Lungo'], {'temperature': 2, 'strength': 2, 'volume': 90});
+    });
+
+    test('recipeStartValues: standard values with the drink volume of this equipment', () {
+      final m = magnificaStartPreset()..drinkVolumes['Long'] = 110;
+      expect(recipeStartValues(m, 'Long'), {'temperature': 2, 'strength': 2, 'volume': 110});
+      m.drinkVolumes.remove('Long');
+      expect(recipeStartValues(m, 'Long'), {'temperature': 2, 'strength': 2, 'volume': 90});
+      m
+        ..drinks.add('Cortado')
+        ..drinkVolumes['Cortado'] = 60;
+      expect(recipeStartValues(m, 'Cortado'), {'volume': 60});
+      expect(recipeStartValues(m, 'Unknown'), isEmpty);
+      final press = Equipment.fromTemplate(EquipmentType.immersion)..drinkVolumes['Regular'] = 300;
+      expect(recipeStartValues(press, 'Regular'),
+          {'dose': 20, 'water': 300, 'water_temp': 94, 'steep_time': 240});
     });
 
     test('"other" equipment has no defaults', () {

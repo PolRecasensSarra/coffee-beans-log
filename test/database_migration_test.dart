@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remembrew/data/coffee_repository.dart';
 import 'package:remembrew/data/db/app_database.dart';
@@ -67,7 +69,7 @@ void main() {
     final equipment = await upgraded.listEquipment();
     expect(equipment.single.name, 'Magnifica Start');
     expect(equipment.single.param('grind')!.max, 9);
-    expect(equipment.single.defaultsFor('Espresso')['volume'], 40);
+    expect(equipment.single.drinkVolumes['Espresso'], 40);
     final r = (await upgraded.getDetail(1))!.recipes.single;
     expect(r.drink, 'Espresso');
     expect(r.values, {'temperature': 3, 'strength': 2, 'grind': 9});
@@ -108,7 +110,7 @@ void main() {
 
     final repo = await _upgrade(path);
     final e = (await repo.listEquipment()).single;
-    expect(e.defaultsFor('Long')['volume'], 90);
+    expect(e.drinkVolumes['Long'], 90);
     // v2 → v4 also gets the finished_date column.
     final id = await repo.saveCoffee(Coffee(name: 'X'));
     await repo.savePurchase(Purchase(coffeeId: id, finishedDate: DateTime(2026)));
@@ -175,17 +177,41 @@ void main() {
       expect(legacyBrewToRecipeRow({'drink_type': 'espresso'}, 1), isNull);
     });
 
-    test('filling standard defaults leaves customised equipment alone', () async {
+    test('filling standard volumes leaves customised equipment alone', () async {
       final repo = await openTestRepo();
-      final custom = magnificaStartPreset()..drinkDefaults = {'Espresso': {'volume': 30}};
+      final custom = magnificaStartPreset()..drinkVolumes = {'Espresso': 30};
       final bare = magnificaStartPreset()
         ..name = 'Bare'
-        ..drinkDefaults = {};
+        ..drinkVolumes = {};
       final customId = await repo.saveEquipment(custom);
       final bareId = await repo.saveEquipment(bare);
-      await fillStandardDefaults(repo.db);
-      expect((await repo.getEquipment(customId))!.drinkDefaults, {'Espresso': {'volume': 30}});
-      expect((await repo.getEquipment(bareId))!.drinkDefaults, magnificaDefaults);
+      await fillStandardVolumes(repo.db);
+      expect((await repo.getEquipment(customId))!.drinkVolumes, {'Espresso': 30});
+      expect((await repo.getEquipment(bareId))!.drinkVolumes, {
+        'Espresso': 40, 'Coffee with milk': 40, 'Long': 90, 'Filter style': 120, 'Americano': 150,
+      });
+    });
+
+    test('v5 keeps only the volume of each drink; recipes are untouched', () async {
+      final repo = await openTestRepo();
+      final m = magnificaStartPreset();
+      final id = await repo.saveEquipment(m);
+      final coffee = await repo.saveCoffee(Coffee(name: 'Kept'));
+      await repo.saveRecipe(Recipe(
+          coffeeId: coffee, equipmentId: id, drink: 'Espresso',
+          values: {'temperature': 3, 'volume': 35}));
+      // Old v4 shape: every default value per drink.
+      await repo.db.update('equipment', {
+        'defaults_json': jsonEncode({
+          'Espresso': {'temperature': 2, 'strength': 2, 'volume': 45},
+          'Long': {'temperature': 2},
+        }),
+      }, where: 'id = ?', whereArgs: [id]);
+      await keepOnlyDrinkVolumes(repo.db);
+      final row = (await repo.db.query('equipment', where: 'id = ?', whereArgs: [id])).single;
+      expect(jsonDecode(row['defaults_json'] as String), {'Espresso': 45});
+      expect((await repo.getDetail(coffee))!.recipes.single.values,
+          {'temperature': 3, 'volume': 35});
     });
 
     test('migrating without a brew_settings table does nothing', () async {
