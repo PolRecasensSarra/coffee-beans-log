@@ -7,7 +7,6 @@ A personal Android app (Flutter) to keep a database of every coffee you buy — 
 - **Add coffees three ways**: scan the bag barcode, search by name, or enter it manually.
 - **Public data lookups**
   - [Open Food Facts](https://world.openfoodfacts.org) (open data, ODbL, no key) for barcode and name lookup: name, brand, photo, weight, ground/whole bean, decaf, origin.
-  - [coffeeDB](https://coffeedb.pro) (optional, free non-commercial API key) to search specialty coffee lots by name: roaster, country, region, process, variety, altitude, cupping score and tasting notes.
   - Scanning a barcode you already own opens that coffee or logs a new purchase.
 - **Coffee sheet** styled like specialty roasters: hero photo, roaster's tasting notes, roast scale, SCA badge, origin/region/altitude/process/variety/producer/harvest grid, "recommended for" (espresso, milk drinks, filter, French press, AeroPress, moka pot, cold brew, omni), sensory radar.
 - **Specialty data**: specialty yes/no, SCA score, roast level, process, altitude range, origins (multi-country blends with regions), variety, producer, harvest, species and % arabica, single origin/blend, decaf.
@@ -46,7 +45,7 @@ lib/
   data/
     coffee_repository.dart  All SQL queries and writes
     db/                     Schema and filter → SQL translation
-    remote/                 Open Food Facts and coffeeDB clients
+    remote/                 Open Food Facts client
     backup_service.dart     JSON export / import
     photo_storage.dart      Bag photos in app storage
   features/
@@ -68,14 +67,9 @@ flutter test           # unit and widget tests
 flutter build apk      # release APK in build/app/outputs/flutter-apk/
 ```
 
-### Optional: coffeeDB
-
-Request a free non-commercial API key at [coffeedb.pro](https://coffeedb.pro) and paste it in **Settings → coffeeDB API key**. The key is stored only on your phone. Data imported from coffeeDB is credited in the app as required by its terms.
-
 ## Data sources and credits
 
 - Product data © Open Food Facts contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
-- Specialty coffee data by [coffeeDB](https://coffeedb.pro). Images and descriptions belong to the roasters.
 - Flavour categories based on the SCA / WCR Coffee Taster's Flavor Wheel.
 
 This project is not affiliated with De'Longhi.

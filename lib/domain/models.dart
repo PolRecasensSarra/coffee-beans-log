@@ -128,7 +128,7 @@ class Coffee {
   String? personalNotes;
   bool? wouldBuyAgain;
 
-  /// Link to the public record this coffee was imported from (e.g. coffeeDB).
+  /// Link to the public record this coffee was imported from.
   String? sourceUrl;
   DateTime createdAt;
   DateTime updatedAt;
