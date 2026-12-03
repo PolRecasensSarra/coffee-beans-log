@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../domain/coffee_filter.dart';
 import '../domain/freshness.dart';
+import '../domain/models.dart';
 import 'coffee_repository.dart';
 
 /// Optional freshness reminders (local notifications, Android only).
@@ -63,33 +64,53 @@ class FreshnessNotifications {
     await _plugin.cancelAll();
     if (!enabled) return;
 
-    final now = DateTime.now();
-    for (final item in await repo.search(const CoffeeFilter())) {
+    for (final r in planReminders(await repo.search(const CoffeeFilter()), DateTime.now())) {
+      await _plugin.zonedSchedule(
+        id: r.id,
+        title: r.title,
+        body: r.body,
+        scheduledDate: tz.TZDateTime.from(r.when.toUtc(), tz.UTC),
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
+  /// The reminders to schedule for [items], given the current time [now].
+  /// Pure, so it can be tested without the plugin.
+  @visibleForTesting
+  static List<PlannedReminder> planReminders(List<CoffeeListItem> items, DateTime now) {
+    final out = <PlannedReminder>[];
+    for (final item in items) {
       final c = item.coffee;
       final f = Freshness.of(c,
           roastDate: item.lastRoastDate,
           openedDate: item.lastOpenedDate,
-          finishedDate: item.lastFinishedDate);
+          finishedDate: item.lastFinishedDate,
+          now: now);
       if (f == null || c.id == null) continue;
-      Future<void> at(int slot, DateTime day, String title, String body) async {
+      void at(int slot, DateTime day, String title, String body) {
         final when = DateTime(day.year, day.month, day.day, 10);
         if (!when.isAfter(now)) return;
-        await _plugin.zonedSchedule(
-          id: c.id! * 10 + slot,
-          title: title,
-          body: body,
-          scheduledDate: tz.TZDateTime.from(when.toUtc(), tz.UTC),
-          notificationDetails: _details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
+        out.add(PlannedReminder(id: c.id! * 10 + slot, when: when, title: title, body: body));
       }
 
       if (f.readyOn.isAfter(f.roastDate)) {
-        await at(1, f.readyOn, '${c.name} is ready to brew',
+        at(1, f.readyOn, '${c.name} is ready to brew',
             'It has rested since roasting and is entering its best days.');
       }
-      await at(2, f.useSoonFrom, 'Use ${c.name} soon',
-          'It has about a week left at its best.');
+      at(2, f.useSoonFrom, 'Use ${c.name} soon', 'It has about a week left at its best.');
     }
+    return out;
   }
+}
+
+/// One local notification to schedule.
+class PlannedReminder {
+  const PlannedReminder(
+      {required this.id, required this.when, required this.title, required this.body});
+  final int id;
+  final DateTime when;
+  final String title;
+  final String body;
 }

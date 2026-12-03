@@ -1,5 +1,7 @@
 # Remembrew ☕
 
+[![CI](https://github.com/PolRecasensSarra/coffee-beans-log/actions/workflows/ci.yml/badge.svg)](https://github.com/PolRecasensSarra/coffee-beans-log/actions/workflows/ci.yml)
+
 A personal Android app (Flutter) to keep a database of every coffee you buy — whole bean or ground — with a specialty-roaster style coffee sheet, your own tasting notes and how you brew it on each of your machines and brewers.
 
 ## Features
@@ -66,6 +68,43 @@ flutter run            # on a connected Android device
 flutter test           # unit and widget tests
 flutter build apk      # release APK in build/app/outputs/flutter-apk/
 ```
+
+## CI and releases
+
+**CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every pull request and push to `main`:
+
+- `checks`: `flutter analyze --fatal-infos`, `flutter test --coverage` and a line-coverage floor ([ci/check_coverage.dart](ci/check_coverage.dart); raise `defaultMin` as coverage grows).
+- `build-debug`: builds a debug APK to catch Gradle/manifest breakage.
+
+Run the same checks locally:
+
+```sh
+flutter analyze --fatal-infos
+flutter test --coverage
+dart run ci/check_coverage.dart
+```
+
+**Merging is blocked when CI fails** through a ruleset on `main` (GitHub → Settings → Rules → Rulesets → New branch ruleset): enforcement *Active*, no bypass list, target the default branch, and enable *Restrict deletions*, *Block force pushes*, *Require a pull request before merging* and *Require status checks to pass* (add `checks` and `build-debug`, tick *Require branches to be up to date*).
+
+**Releases** ([.github/workflows/release.yml](.github/workflows/release.yml)): pushing a tag `vX.Y.Z` re-runs CI, checks the tag matches `version:` in `pubspec.yaml`, builds a signed APK and App Bundle and publishes a GitHub Release with generated notes. Tags with a suffix (`v1.2.0-rc.1`) become pre-releases.
+
+1. Bump `version:` in `pubspec.yaml` in a PR and merge it.
+2. `git tag v1.2.0 && git push origin v1.2.0`
+
+Signing uses an upload keystore kept out of git (`*.jks` and `key.properties` are ignored). Create it once and **back it up** — losing it means updates can no longer install over the old app:
+
+```sh
+keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+For local signed builds, put it in `android/app/` and create `android/key.properties` with `storeFile=upload-keystore.jks`, `storePassword`, `keyAlias` and `keyPassword`. Without that file release builds use the debug key. For CI add these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the keystore as base64 (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks"))` in PowerShell) |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | `upload` |
+| `ANDROID_KEY_PASSWORD` | key password |
 
 ## Data sources and credits
 
