@@ -8,7 +8,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers.dart';
 import '../../data/freshness_notifications.dart';
+import '../../domain/currencies.dart';
 import '../common/widgets.dart';
+import 'currency_picker.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -89,6 +91,7 @@ class SettingsScreen extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final equipmentCount = ref.watch(equipmentListProvider).value?.length;
     final notifier = ref.read(settingsProvider.notifier);
+    final cur = currencyFor(s.currency);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -150,19 +153,37 @@ class SettingsScreen extends ConsumerWidget {
             ]),
           ),
           const SectionLabel('Purchases'),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.euro),
-            title: const Text('Currency'),
-            trailing: DropdownButton<String>(
-              value: s.currency,
-              underline: const SizedBox.shrink(),
-              items: const ['EUR', 'USD', 'GBP', 'CHF', 'MXN', 'COP', 'ARS', 'JPY']
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) notifier.setCurrency(v);
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                radius: 18,
+                backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                child: Text(
+                  cur.symbol,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              title: const Text('Currency'),
+              subtitle: Text('${cur.name} · ${cur.code}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final code = await pickCurrency(context, selected: s.currency);
+                if (code != null) await notifier.setCurrency(code);
               },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: Text(
+              'Default for new purchases. Purchases already saved keep their own currency; '
+              'Stats only adds up purchases in this one.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
           const SectionLabel('Public databases'),
