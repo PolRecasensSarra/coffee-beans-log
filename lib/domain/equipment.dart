@@ -115,11 +115,11 @@ class Equipment {
     this.notes,
     List<EquipmentParam>? params,
     List<String>? drinks,
-    Map<String, Map<String, Object?>>? drinkDefaults,
+    Map<String, num>? drinkVolumes,
     this.position = 0,
   })  : params = params ?? [],
         drinks = drinks ?? [],
-        drinkDefaults = drinkDefaults ?? {};
+        drinkVolumes = drinkVolumes ?? {};
 
   int? id;
   String name;
@@ -131,13 +131,23 @@ class Equipment {
   List<EquipmentParam> params;
   List<String> drinks;
 
-  /// Default setting values per drink (drink name → param key → value).
-  /// New recipes start with them; the user can change them per equipment.
-  Map<String, Map<String, Object?>> drinkDefaults;
+  /// Millilitres each drink pours (drink name → ml). A drink is only a name
+  /// and a volume: every other value belongs to the recipe.
+  Map<String, num> drinkVolumes;
   int position;
 
-  Map<String, Object?> defaultsFor(String drink) =>
-      Map<String, Object?>.from(drinkDefaults[drink] ?? const {});
+  /// The setting that holds the volume in ml: the one keyed `volume`, else
+  /// the first number setting measured in ml.
+  EquipmentParam? get volumeParam {
+    EquipmentParam? ml;
+    for (final p in params) {
+      if (p.key == 'volume') return p;
+      if (ml == null && p.kind == ParamKind.number && p.unit?.trim().toLowerCase() == 'ml') {
+        ml = p;
+      }
+    }
+    return ml;
+  }
 
   EquipmentParam? param(String key) {
     for (final p in params) {
@@ -154,35 +164,47 @@ class Equipment {
         'notes': notes,
         'params_json': jsonEncode(params.map((p) => p.toJson()).toList()),
         'drinks_json': jsonEncode(drinks),
-        'defaults_json': jsonEncode(drinkDefaults),
+        // Column name kept from when drinks held every default value.
+        'defaults_json': jsonEncode(drinkVolumes),
         'position': position,
       };
 
-  factory Equipment.fromRow(Map<String, Object?> r) => Equipment(
+  factory Equipment.fromRow(Map<String, Object?> r) {
+    final params = [
+      for (final p in (jsonDecode(r['params_json'] as String? ?? '[]') as List))
+        EquipmentParam.fromJson(Map<String, dynamic>.from(p as Map)),
+    ];
+    final e = Equipment(
         id: (r['id'] as num?)?.toInt(),
         name: r['name'] as String? ?? '',
         type: EquipmentType.values.firstWhere((t) => t.name == r['type'],
             orElse: () => EquipmentType.other),
         grinder: r['grinder'] as String?,
         notes: r['notes'] as String?,
-        params: [
-          for (final p in (jsonDecode(r['params_json'] as String? ?? '[]') as List))
-            EquipmentParam.fromJson(Map<String, dynamic>.from(p as Map)),
-        ],
+        params: params,
         drinks: ((jsonDecode(r['drinks_json'] as String? ?? '[]') as List))
             .map((e) => '$e')
             .toList(),
-        drinkDefaults: _decodeDefaults(r['defaults_json']),
         position: (r['position'] as num?)?.toInt() ?? 0,
       );
+    e.drinkVolumes = _decodeVolumes(r['defaults_json'], e.volumeParam?.key);
+    return e;
+  }
 
-  static Map<String, Map<String, Object?>> _decodeDefaults(Object? raw) {
+  /// Reads `{drink: ml}`. Rows from before v5 (and older backups) hold
+  /// `{drink: {param key: value}}`: only the volume setting's value is kept.
+  static Map<String, num> _decodeVolumes(Object? raw, String? volumeKey) {
     if (raw is! String || raw.isEmpty) return {};
-    final m = jsonDecode(raw) as Map;
-    return {
-      for (final e in m.entries)
-        '${e.key}': Map<String, Object?>.from(e.value as Map),
-    };
+    final m = jsonDecode(raw);
+    if (m is! Map) return {};
+    final out = <String, num>{};
+    for (final e in m.entries) {
+      final v = e.value;
+      final ml = v is Map ? (volumeKey == null ? null : v[volumeKey]) : v;
+      final n = ml is num ? ml : num.tryParse('${ml ?? ''}');
+      if (n != null && n > 0) out['${e.key}'] = n;
+    }
+    return out;
   }
 
   Equipment copy() => Equipment.fromRow(toRow());
@@ -195,9 +217,7 @@ class Equipment {
       type: type,
       params: [for (final p in t.params) p.copy()],
       drinks: [...t.drinks],
-      drinkDefaults: {
-        for (final e in t.defaults.entries) e.key: Map<String, Object?>.from(e.value),
-      },
+      drinkVolumes: _volumesOf(t.defaults),
     );
   }
 }
@@ -355,8 +375,14 @@ const Map<String, Map<String, Object?>> magnificaDefaults = {
   'Americano': {'temperature': 2, 'strength': 2, 'volume': 150},
 };
 
-/// Starting defaults for equipment that existed before defaults did: the
-/// Magnifica preset's or the type template's, only for drinks it has.
+/// The `volume` value of each drink in a table of standard values.
+Map<String, num> _volumesOf(Map<String, Map<String, Object?>> values) => {
+      for (final e in values.entries)
+        if (e.value['volume'] is num) e.key: e.value['volume'] as num,
+    };
+
+/// Standard starting values per drink for [e]: the Magnifica preset's or
+/// the type template's, only for drinks and settings it has.
 Map<String, Map<String, Object?>> standardDefaultsFor(Equipment e) {
   final source = (e.type == EquipmentType.superAutomatic &&
           magnificaDefaults.keys.every(e.drinks.contains))
@@ -373,6 +399,16 @@ Map<String, Map<String, Object?>> standardDefaultsFor(Equipment e) {
   };
 }
 
+/// Values a new recipe of [drink] on [e] starts with: the standard values
+/// for its type, with the volume the drink pours on this equipment.
+Map<String, Object?> recipeStartValues(Equipment e, String drink) {
+  final values = Map<String, Object?>.from(standardDefaultsFor(e)[drink] ?? const {});
+  final ml = e.drinkVolumes[drink];
+  final vp = e.volumeParam;
+  if (ml != null && vp != null) values[vp.key] = ml;
+  return values;
+}
+
 /// The user's original machine, recreated when migrating old data.
 Equipment magnificaStartPreset({int grindMax = 13}) => Equipment(
       name: 'Magnifica Start',
@@ -384,9 +420,7 @@ Equipment magnificaStartPreset({int grindMax = 13}) => Equipment(
         _number('volume', 'Volume', 'ml'),
       ],
       drinks: ['Espresso', 'Coffee with milk', 'Long', 'Filter style', 'Americano'],
-      drinkDefaults: {
-        for (final e in magnificaDefaults.entries) e.key: Map<String, Object?>.from(e.value),
-      },
+      drinkVolumes: _volumesOf(magnificaDefaults),
     );
 
 /// New stable key for a user-created parameter.

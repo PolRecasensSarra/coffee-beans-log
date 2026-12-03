@@ -6,6 +6,7 @@ import 'package:remembrew/core/router.dart';
 import 'package:remembrew/data/coffee_repository.dart';
 import 'package:remembrew/data/db/app_database.dart';
 import 'package:remembrew/domain/coffee_filter.dart';
+import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:remembrew/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -139,6 +140,29 @@ void main() {
             scrollable: find.byType(Scrollable).first);
         expect(find.text(t), findsOneWidget, reason: t);
       }
+    });
+  });
+
+  group('equipment', () {
+    testWidgets('a drink only asks for its volume', (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveEquipment(magnificaStartPreset());
+      });
+      appRouter.push('/equipment/$id');
+      await _settle(tester);
+      expect(find.text('40 ml'), findsWidgets);
+      await tester.tap(find.text('Espresso'));
+      await tester.pumpAndSettle();
+      expect(find.text('Espresso volume'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, '55');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('55 ml'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      final saved = (await tester.runAsync(() => repo.getEquipment(id)))!;
+      expect(saved.drinkVolumes['Espresso'], 55);
     });
   });
 }

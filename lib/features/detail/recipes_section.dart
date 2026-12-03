@@ -294,11 +294,11 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
   String get _currentDrink =>
       _drinkChoice == _otherDrink ? _customDrink.text.trim() : (_drinkChoice ?? '');
 
-  /// New recipes start from the equipment's defaults for the chosen drink,
-  /// until the user edits a value themselves.
+  /// New recipes start from the standard values for the equipment type and
+  /// the drink's volume, until the user edits a value themselves.
   void _applyDefaults(Equipment e) {
     if (!_isNewRecipe || _valuesTouched) return;
-    _r!.values = e.defaultsFor(_currentDrink);
+    _r!.values = recipeStartValues(e, _currentDrink);
     _valuesGeneration++;
   }
 
@@ -477,10 +477,10 @@ class _RecipeEditorState extends ConsumerState<RecipeEditor> {
                 child: Text('This equipment has no settings yet. Add them in My equipment.',
                     style: t.bodyMedium),
               ),
-            if (_isNewRecipe && !_valuesTouched && e.drinkDefaults[_currentDrink] != null)
+            if (_isNewRecipe && !_valuesTouched && r.values.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text('Starting from the default values for $_currentDrink.',
+                child: Text('Starting from standard values for $_currentDrink.',
                     style: t.bodySmall),
               ),
             ParamValuesEditor(

@@ -587,11 +587,19 @@ void main() {
       expect(await repo.recipesUsingParam(eq, 'volume'), 0);
     });
 
-    test('defaults survive save/load', () async {
+    test('drink volumes survive save/load', () async {
       final e = Equipment.fromTemplate(EquipmentType.immersion, name: 'Press');
-      e.drinkDefaults['Regular']!['dose'] = 22;
+      e.drinkVolumes['Regular'] = 300;
       final id = await repo.saveEquipment(e);
-      expect((await repo.getEquipment(id))!.defaultsFor('Regular')['dose'], 22);
+      expect((await repo.getEquipment(id))!.drinkVolumes, {'Regular': 300});
+    });
+
+    test('restoring an old backup keeps only drink volumes', () async {
+      final row = magnificaStartPreset().toRow()
+        ..['id'] = 7
+        ..['defaults_json'] = jsonEncode({'Espresso': {'temperature': 2, 'volume': 45}});
+      await repo.restoreTables({'equipment': [row]}, replace: true);
+      expect((await repo.listEquipment()).single.drinkVolumes, {'Espresso': 45});
     });
 
     test('photo paths only lists coffees with a photo', () async {

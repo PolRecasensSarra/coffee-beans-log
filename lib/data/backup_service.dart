@@ -17,7 +17,8 @@ class BackupService {
 
   /// Format id used before the app was renamed; still accepted on import.
   static const legacyFormat = 'coffee-beans-log-backup';
-  static const version = 2;
+  /// v3: equipment `defaults_json` holds only each drink's volume (ml).
+  static const version = 3;
 
   /// Builds the backup document. When [includePhotos] is true, photo files
   /// are embedded so the backup can be restored on another phone.

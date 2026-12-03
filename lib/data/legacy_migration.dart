@@ -30,12 +30,27 @@ Map<String, Object?>? legacyBrewToRecipeRow(
   ).toRow();
 }
 
-/// v2 → v3: give existing equipment the standard per-drink defaults.
-Future<void> fillStandardDefaults(DatabaseExecutor db) async {
+/// v2 → v3: give existing equipment the standard volume of each drink.
+Future<void> fillStandardVolumes(DatabaseExecutor db) async {
   for (final row in await db.query('equipment')) {
     final e = Equipment.fromRow(row);
-    if (e.drinkDefaults.isNotEmpty) continue;
-    await db.update('equipment', {'defaults_json': jsonEncode(standardDefaultsFor(e))},
+    final key = e.volumeParam?.key;
+    if (e.drinkVolumes.isNotEmpty || key == null) continue;
+    final volumes = {
+      for (final d in standardDefaultsFor(e).entries)
+        if (d.value[key] is num) d.key: d.value[key],
+    };
+    await db.update('equipment', {'defaults_json': jsonEncode(volumes)},
+        where: 'id = ?', whereArgs: [e.id]);
+  }
+}
+
+/// v4 → v5: drinks keep only their volume. Each drink's default values
+/// become just the ml it pours; recipes are not touched.
+Future<void> keepOnlyDrinkVolumes(DatabaseExecutor db) async {
+  for (final row in await db.query('equipment')) {
+    final e = Equipment.fromRow(row);
+    await db.update('equipment', {'defaults_json': jsonEncode(e.drinkVolumes)},
         where: 'id = ?', whereArgs: [e.id]);
   }
 }
