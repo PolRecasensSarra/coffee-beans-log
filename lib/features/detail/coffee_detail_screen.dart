@@ -325,16 +325,40 @@ class _BagSection extends ConsumerWidget {
     } else {
       final f = freshnessOfCurrent(detail);
       final opened = state == BagState.open;
+      // The stages of a bag's life, the current one lit. Grey while the roast
+      // date is unknown, so the card keeps its shape either way.
+      final stageBar = Row(key: const ValueKey('stage-bar'), children: [
+        for (final stage in FreshnessStage.values) ...[
+          Expanded(
+            child: Container(
+              height: 8,
+              decoration: BoxDecoration(
+                color: f == null
+                    ? scheme.outlineVariant.withValues(alpha: 0.5)
+                    : stage.color.withValues(alpha: stage == f.stage ? 1 : 0.25),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+          if (stage != FreshnessStage.past) const SizedBox(width: 4),
+        ],
+      ]);
       body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (f == null) ...[
           Text(opened ? 'Opened ${df.format(latest.openedDate!)}' : 'Unopened',
               style: t.titleSmall),
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(
-              child: Text('Add the roast date to see how fresh it is.', style: t.bodyMedium),
-            ),
+          const SizedBox(height: 12),
+          stageBar,
+          const SizedBox(height: 10),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Freshness shows once you add the roast date. ', style: t.bodySmall),
             TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
               onPressed: () => showPurchaseSheet(context, coffeeId: coffeeId, existing: latest),
               child: const Text('Add roast date'),
             ),
@@ -342,20 +366,7 @@ class _BagSection extends ConsumerWidget {
         ] else ...[
           FreshnessBadge(freshness: f, style: t.titleSmall),
           const SizedBox(height: 12),
-          Row(children: [
-            for (final stage in FreshnessStage.values) ...[
-              Expanded(
-                child: Container(
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: stage.color.withValues(alpha: stage == f.stage ? 1 : 0.25),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              if (stage != FreshnessStage.past) const SizedBox(width: 4),
-            ],
-          ]),
+          stageBar,
           const SizedBox(height: 10),
           Text(
             [

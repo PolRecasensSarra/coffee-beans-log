@@ -683,6 +683,9 @@ void main() {
 
       expect(find.text('1 more unopened'), findsOneWidget);
       expect(find.text('Unopened'), findsOneWidget);
+      // No roast date: the stage bar is there, grey, with the way to add it.
+      expect(find.byKey(const ValueKey('stage-bar')), findsOneWidget);
+      expect(find.text('Add roast date'), findsOneWidget);
       expect(find.text('Mark as finished'), findsNothing);
       await tapButton('Open this bag');
       expect(find.text('Bag opened'), findsOneWidget);
