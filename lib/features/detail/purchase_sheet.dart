@@ -487,11 +487,17 @@ class _PriceField extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final symbol = NumberFormat.simpleCurrency(name: currency).currencySymbol;
     final style = t.displaySmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -1);
+    final currencyText =
+        Text(symbol, style: t.headlineSmall?.copyWith(color: scheme.onSurfaceVariant));
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
+        // An invisible twin of the symbol keeps the amount itself centred
+        // under "PRICE", with the symbol hanging off to its right.
+        Visibility.maintain(visible: false, child: currencyText),
+        const SizedBox(width: 6),
         Flexible(
           child: IntrinsicWidth(
             child: TextField(
@@ -512,7 +518,7 @@ class _PriceField extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(symbol, style: t.headlineSmall?.copyWith(color: scheme.onSurfaceVariant)),
+        currencyText,
       ],
     );
   }
