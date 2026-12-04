@@ -6,6 +6,7 @@ import 'package:remembrew/core/router.dart';
 import 'package:remembrew/data/coffee_repository.dart';
 import 'package:remembrew/data/db/app_database.dart';
 import 'package:remembrew/domain/coffee_filter.dart';
+import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:remembrew/main.dart';
@@ -216,6 +217,55 @@ void main() {
       // Let the message dismiss itself before the test ends.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
+    });
+
+    Finder fieldWith(String text) =>
+        find.byWidgetPredicate((w) => w is TextField && w.controller?.text == text);
+
+    testWidgets('a single origin shows its farm fields directly', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Solo', origins: [
+          Origin(countryCode: 'CO', region: 'Huila', producer: 'El Paraíso'),
+        ]));
+      });
+      appRouter.push('/coffee/$id/edit');
+      await _settle(tester);
+      expect(fieldWith('Huila'), findsOneWidget);
+      expect(fieldWith('El Paraíso'), findsOneWidget);
+      expect(find.text('Share of the blend'), findsNothing);
+      expect(find.text('Add another origin'), findsOneWidget);
+    });
+
+    testWidgets('each origin of a blend keeps its own farm', (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
+          Origin(countryCode: 'CO', region: 'Huila', producer: 'El Paraíso', percent: 60),
+          Origin(countryCode: 'ET', region: 'Guji', producer: 'Hambela', percent: 40),
+        ]));
+      });
+      appRouter.push('/coffee/$id/edit');
+      await _settle(tester);
+
+      // Folded: one summary per origin, with its own farm underneath.
+      expect(find.textContaining('Huila · 60%'), findsOneWidget);
+      expect(find.text('El Paraíso'), findsOneWidget);
+      expect(find.text('Hambela'), findsOneWidget);
+      expect(fieldWith('Hambela'), findsNothing);
+
+      await tester.ensureVisible(find.textContaining('Guji · 40%'));
+      await tester.tap(find.textContaining('Guji · 40%'));
+      await _settle(tester);
+      await tester.enterText(fieldWith('Hambela'), 'Chelbesa');
+      await _settle(tester);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final saved = (await tester.runAsync(() => repo.getCoffee(id)))!;
+      expect(saved.origins.map((o) => o.producer), ['El Paraíso', 'Chelbesa']);
+      expect(saved.origins.map((o) => o.percent), [60, 40]);
+      expect(saved.producer, isNull);
     });
 
     testWidgets('the notes sheet keeps Done in its header, above the keyboard', (tester) async {

@@ -11,12 +11,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/providers.dart';
 import '../../data/photo_storage.dart';
 import '../../data/remote/lookup_result.dart';
-import '../../domain/countries.dart';
 import '../../domain/enums.dart';
 import '../../domain/models.dart';
 import '../common/form_scaffold.dart';
 import '../common/widgets.dart';
 import 'form_widgets.dart';
+import 'origin_fields.dart';
 import 'tile_pickers.dart';
 
 /// Create (optionally prefilled from a lookup) or edit a coffee.
@@ -39,16 +39,20 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   final _roaster = TextEditingController();
   final _barcode = TextEditingController();
   final _sca = TextEditingController();
-  final _altMin = TextEditingController();
-  final _altMax = TextEditingController();
-  final _varieties = TextEditingController();
-  final _producer = TextEditingController();
-  final _harvest = TextEditingController();
   final _arabica = TextEditingController();
   final _aromaNotes = TextEditingController();
   final _flavorNotes = TextEditingController();
   final _personal = TextEditingController();
-  final List<TextEditingController> _regions = [];
+
+  /// Fields of each origin, parallel to the coffee's origins.
+  final List<OriginControllers> _parts = [];
+
+  /// Farm/altitude/variety while the coffee has no origin yet. They move to
+  /// the first origin when one is added.
+  OriginControllers _loose = OriginControllers();
+
+  /// Components added in this session start unfolded.
+  final Set<OriginControllers> _unfolded = {};
 
   String? _originalPhoto;
 
@@ -72,6 +76,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   }
 
   void _load(Coffee c) {
+    c.moveDetailsToOrigins();
     _c = c;
     _originalPhoto = c.photoPath;
     String s(Object? v) => v?.toString() ?? '';
@@ -79,18 +84,18 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     _roaster.text = s(c.roaster);
     _barcode.text = s(c.barcode);
     _sca.text = c.scaScore == null ? '' : c.scaScore!.toString();
-    _altMin.text = s(c.altitudeMin);
-    _altMax.text = s(c.altitudeMax);
-    _varieties.text = s(c.varieties);
-    _producer.text = s(c.producer);
-    _harvest.text = s(c.harvest);
     _arabica.text = s(c.arabicaPercent);
     _aromaNotes.text = s(c.aromaNotes);
     _flavorNotes.text = s(c.flavorNotes);
     _personal.text = s(c.personalNotes);
-    _regions
+    for (final p in _parts) {
+      p.dispose();
+    }
+    _parts
       ..clear()
-      ..addAll(c.origins.map((o) => TextEditingController(text: o.region ?? '')));
+      ..addAll(c.origins.map(OriginControllers.fromOrigin));
+    _loose.dispose();
+    _loose = OriginControllers.fromCoffee(c);
     _initial = _snapshot();
   }
 
@@ -106,10 +111,10 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     return jsonEncode([
       row,
       [for (final o in c.origins) o.countryCode],
-      [for (final r in _regions) r.text],
+      for (final p in [..._parts, _loose]) [for (final t in p.all) t.text],
       for (final t in [
-        _name, _roaster, _barcode, _sca, _altMin, _altMax, _varieties, _producer,
-        _harvest, _arabica, _aromaNotes, _flavorNotes, _personal,
+        _name, _roaster, _barcode, _sca,
+        _arabica, _aromaNotes, _flavorNotes, _personal,
       ])
         t.text,
     ]);
@@ -118,10 +123,13 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   @override
   void dispose() {
     for (final c in [
-      _name, _roaster, _barcode, _sca, _altMin, _altMax, _varieties, _producer,
-      _harvest, _arabica, _aromaNotes, _flavorNotes, _personal, ..._regions,
+      _name, _roaster, _barcode, _sca,
+      _arabica, _aromaNotes, _flavorNotes, _personal,
     ]) {
       c.dispose();
+    }
+    for (final p in [..._parts, _loose]) {
+      p.dispose();
     }
     if (!_saved) {
       for (final p in _sessionPhotos) {
@@ -177,18 +185,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     setState(() => _c!.photoPath = stored);
   }
 
-  /// "From" / "To" stay visible inside the box (unlike prefixText, which
-  /// only shows while typing), next to a lighter example value.
-  InputDecoration _rangeDecoration(String prefix, String example) => InputDecoration(
-        hintText: example,
-        prefixIcon: Padding(
-          padding: const EdgeInsets.only(left: 14, right: 6),
-          child: Text(prefix,
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-      );
-
   Future<void> _delete() async {
     final c = _c!;
     final ok = await showDialog<bool>(
@@ -229,20 +225,21 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       ..roaster = _text(_roaster)
       ..barcode = _text(_barcode)
       ..scaScore = _double(_sca)
-      ..altitudeMin = _int(_altMin)
-      ..altitudeMax = _int(_altMax)
-      ..varieties = _text(_varieties)
-      ..producer = _text(_producer)
-      ..harvest = _text(_harvest)
       ..arabicaPercent = _int(_arabica)
       ..aromaNotes = _text(_aromaNotes)
       ..flavorNotes = _text(_flavorNotes)
       ..personalNotes = _text(_personal);
-    for (var i = 0; i < c.origins.length; i++) {
-      c.origins[i].region = _text(_regions[i]);
+    if (c.origins.isEmpty) {
+      _loose.writeToCoffee(c);
+    } else {
+      for (var i = 0; i < c.origins.length; i++) {
+        _parts[i].writeTo(c.origins[i]);
+      }
+      // A single origin is the whole coffee: no share to keep.
+      if (c.origins.length == 1) c.origins.single.percent = null;
+      c.moveDetailsToOrigins(); // clears any coffee-level leftovers
     }
-    if (c.altitudeMin != null && c.altitudeMax == null) c.altitudeMax = c.altitudeMin;
-    if (c.altitudeMax != null && c.altitudeMin == null) c.altitudeMin = c.altitudeMax;
+    if (c.origins.length > 1) c.composition = Composition.blend;
     // 80+ SCA points is specialty by definition.
     if (c.scaScore != null && c.scaScore! >= 80) c.isSpecialty = true;
 
@@ -270,12 +267,114 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
 
   Future<void> _addOrigin(Coffee c) async {
     final code = await pickCountry(context);
-    if (code == null) return;
+    if (code == null || !mounted) return;
     setState(() {
       c.origins.add(Origin(countryCode: code));
-      _regions.add(TextEditingController());
+      if (_parts.isEmpty) {
+        // The farm/altitude typed so far belong to this first origin.
+        _parts.add(_loose);
+        _loose = OriginControllers();
+      } else {
+        final part = OriginControllers();
+        _parts.add(part);
+        _unfolded.add(part);
+      }
       if (c.origins.length > 1) c.composition = Composition.blend;
     });
+  }
+
+  void _removeOrigin(Coffee c, int i) {
+    setState(() {
+      c.origins.removeAt(i);
+      final removed = _parts.removeAt(i);
+      _unfolded.remove(removed);
+      if (_parts.isEmpty) {
+        // Keep what was typed: it stays on the coffee.
+        _loose.dispose();
+        _loose = removed;
+      } else {
+        removed.dispose();
+      }
+    });
+  }
+
+  Future<void> _changeCountry(Coffee c, int i) async {
+    final code = await pickCountry(context);
+    if (code != null && mounted) setState(() => c.origins[i].countryCode = code);
+  }
+
+  List<Widget> _originFields(Coffee c, TextTheme t, ColorScheme scheme) {
+    final n = c.origins.length;
+    return [
+      Labeled(
+        label: 'Composition',
+        child: SegmentedButton<Composition>(
+          segments: [
+            for (final v in Composition.values)
+              ButtonSegment(
+                value: v,
+                label: Text(v.label),
+                // Several origins can only be a blend.
+                enabled: !(v == Composition.singleOrigin && n > 1),
+              ),
+          ],
+          selected: {c.composition},
+          onSelectionChanged: (s) => setState(() => c.composition = s.first),
+        ),
+      ),
+      if (n == 0) ...[
+        Labeled(
+          label: 'Country',
+          child: PickerField(placeholder: 'Choose a country', onTap: () => _addOrigin(c)),
+        ),
+        OriginDetailFields(controllers: _loose, showRegion: false),
+      ] else if (n == 1) ...[
+        Labeled(
+          label: 'Country',
+          trailing: InkWell(
+            onTap: () => _removeOrigin(c, 0),
+            child: Text('Remove', style: t.labelLarge?.copyWith(color: scheme.error)),
+          ),
+          child: PickerField(
+            value: countryLabel(c.origins.single.countryCode),
+            onTap: () => _changeCountry(c, 0),
+          ),
+        ),
+        OriginDetailFields(controllers: _parts.single),
+      ] else ...[
+        for (var i = 0; i < n; i++)
+          OriginComponentCard(
+            key: ObjectKey(_parts[i]),
+            origin: c.origins[i],
+            controllers: _parts[i],
+            initiallyExpanded: _unfolded.contains(_parts[i]),
+            onChangeCountry: () => _changeCountry(c, i),
+            onRemove: () => _removeOrigin(c, i),
+          ),
+        ListenableBuilder(
+          listenable: Listenable.merge([for (final p in _parts) p.percent]),
+          builder: (context, _) {
+            final shares = _parts.map((p) => p.percentValue).whereType<int>();
+            final total = shares.fold(0, (a, b) => a + b);
+            if (shares.isEmpty || total == 100) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text('Shares add up to $total% (not 100%).',
+                  style: t.bodySmall?.copyWith(color: scheme.error)),
+            );
+          },
+        ),
+      ],
+      if (n > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: OutlinedButton.icon(
+            onPressed: () => _addOrigin(c),
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: const Text('Add another origin'),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -386,103 +485,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
 
             // ------------------------------------------------------ origin
             FormSection(title: 'Origin', icon: Icons.public, children: [
-              Labeled(
-                label: 'Composition',
-                child: SegmentedButton<Composition>(
-                  segments: [
-                    for (final v in Composition.values) ButtonSegment(value: v, label: Text(v.label)),
-                  ],
-                  selected: {c.composition},
-                  onSelectionChanged: (s) => setState(() => c.composition = s.first),
-                ),
-              ),
-              for (var i = 0; i < c.origins.length; i++)
-                Labeled(
-                  label: c.origins.length > 1 ? 'Country ${i + 1}' : 'Country',
-                  trailing: InkWell(
-                    onTap: () => setState(() {
-                      c.origins.removeAt(i);
-                      _regions.removeAt(i).dispose();
-                    }),
-                    child: Text('Remove',
-                        style: t.labelLarge?.copyWith(color: scheme.error)),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    PickerField(
-                      value: '${countryByCode(c.origins[i].countryCode)?.flag ?? ''} '
-                          '${countryName(c.origins[i].countryCode)}',
-                      onTap: () async {
-                        final code = await pickCountry(context);
-                        if (code != null) setState(() => c.origins[i].countryCode = code);
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    Text('Region', style: t.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
-                    const SizedBox(height: 4),
-                    TextField(
-                      controller: _regions[i],
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(hintText: 'Huila'),
-                    ),
-                  ]),
-                ),
-              if (c.origins.isEmpty)
-                Labeled(
-                  label: 'Country',
-                  child: PickerField(placeholder: 'Choose a country', onTap: () => _addOrigin(c)),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: OutlinedButton.icon(
-                    onPressed: () => _addOrigin(c),
-                    icon: const Icon(Icons.add_location_alt_outlined),
-                    label: const Text('Add another country'),
-                  ),
-                ),
-              Labeled(
-                label: 'Altitude (m)',
-                child: Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _altMin,
-                      keyboardType: TextInputType.number,
-                      decoration: _rangeDecoration('From', '1700'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _altMax,
-                      keyboardType: TextInputType.number,
-                      decoration: _rangeDecoration('To', '1900'),
-                    ),
-                  ),
-                ]),
-              ),
-              Labeled(
-                label: 'Producer / farm',
-                child: TextField(
-                  controller: _producer,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(hintText: 'Finca El Paraíso'),
-                ),
-              ),
-              Labeled(
-                label: 'Variety',
-                child: TextField(
-                  controller: _varieties,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(hintText: 'Bourbon, Caturra'),
-                ),
-              ),
-              Labeled(
-                label: 'Harvest',
-                child: TextField(
-                  controller: _harvest,
-                  decoration: const InputDecoration(hintText: '2025'),
-                ),
-              ),
+              ..._originFields(c, t, scheme),
             ]),
 
             // ------------------------------------------------ roast & profile
