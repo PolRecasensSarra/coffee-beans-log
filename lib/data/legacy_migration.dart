@@ -55,10 +55,10 @@ Future<void> keepOnlyDrinkVolumes(DatabaseExecutor db) async {
   }
 }
 
-/// v5 → v7: farm, altitude, varieties and harvest move from the coffee to
+/// v5 → v8: farm, altitude, varieties and harvest move from the coffee to
 /// its first origin. Each value fills the origin only where it has none of
-/// its own (altitude as a min–max pair). Coffees without any origin keep
-/// them on the coffee. Also run after restoring a backup, so older backups
+/// its own (altitude as a min–max pair). The process goes to every origin
+/// without one. Coffees without any origin keep them on the coffee. Also run after restoring a backup, so older backups
 /// end up in the same shape. Safe to run more than once.
 Future<void> moveOriginDetails(DatabaseExecutor db) async {
   const fields = ['producer', 'altitude_min', 'altitude_max', 'varieties', 'harvest'];
@@ -82,6 +82,17 @@ Future<void> moveOriginDetails(DatabaseExecutor db) async {
     await db.update('coffees', {for (final f in fields) f: null},
         where: 'id = ?', whereArgs: [c['id']]);
   }
+
+  // v8: the process described the whole coffee, so every origin without a
+  // process of its own takes it.
+  await db.rawUpdate(
+      'UPDATE coffee_origins SET process = '
+      '(SELECT c.process FROM coffees c WHERE c.id = coffee_origins.coffee_id) '
+      'WHERE process IS NULL AND coffee_id IN '
+      '(SELECT id FROM coffees WHERE process IS NOT NULL)');
+  await db.rawUpdate(
+      'UPDATE coffees SET process = NULL WHERE process IS NOT NULL '
+      'AND EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = coffees.id)');
 }
 
 /// v1 → v2 database upgrade: creates the "Magnifica Start" equipment and

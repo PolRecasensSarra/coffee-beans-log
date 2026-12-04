@@ -21,7 +21,7 @@ DateTime? _toDate(Object? v) =>
     v == null ? null : DateTime.fromMillisecondsSinceEpoch(_toInt(v)!);
 
 /// One component of a coffee: where it comes from and, when known, the farm,
-/// altitude and varieties of that part. A single origin has one; a blend has
+/// altitude, varieties, process and harvest of that part. A single origin has one; a blend has
 /// one per component (two farms of the same country are two components).
 class Origin {
   Origin({
@@ -32,6 +32,7 @@ class Origin {
     this.altitudeMax,
     this.varieties,
     this.harvest,
+    this.process,
     this.percent,
   });
 
@@ -45,6 +46,10 @@ class Origin {
   /// Harvest or crop year of this part, as the roaster gives it ("2024/25").
   String? harvest;
 
+  /// How this part was processed. In a blend each part can differ
+  /// (a natural Brazil with a washed Colombia).
+  ProcessMethod? process;
+
   /// Share of the blend, 1..100. Optional.
   int? percent;
 
@@ -53,7 +58,8 @@ class Origin {
       altitudeMin != null ||
       altitudeMax != null ||
       varieties != null ||
-      harvest != null;
+      harvest != null ||
+      process != null;
 
   String? get altitudeLabel => formatAltitude(altitudeMin, altitudeMax);
 
@@ -65,6 +71,7 @@ class Origin {
         altitudeMax: altitudeMax,
         varieties: varieties,
         harvest: harvest,
+        process: process,
         percent: percent,
       );
 
@@ -77,6 +84,7 @@ class Origin {
         'altitude_max': altitudeMax,
         'varieties': varieties,
         'harvest': harvest,
+        'process': process?.name,
         'percent': percent,
         'position': position,
       };
@@ -89,6 +97,9 @@ class Origin {
         altitudeMax: _toInt(r['altitude_max']),
         varieties: r['varieties'] as String?,
         harvest: r['harvest'] as String?,
+        process: r['process'] == null
+            ? null
+            : enumByName(ProcessMethod.values, r['process'] as String?, ProcessMethod.other),
         percent: _toInt(r['percent']),
       );
 }
@@ -239,11 +250,31 @@ class Coffee {
   String? get varietiesLabel => _joined((o) => o.varieties, varieties);
   String? get harvestLabel => _joined((o) => o.harvest, harvest);
 
+  /// Processes of the coffee, without repeats: those of its origins, or the
+  /// coffee's own when no origin has one (no origins, or older data).
+  List<ProcessMethod> get processes {
+    final fromOrigins = {for (final o in origins) ?o.process}.toList();
+    if (fromOrigins.isNotEmpty) return fromOrigins;
+    return [?process];
+  }
+
+  /// "Natural · Washed", or null when no process is known.
+  String? get processLabel {
+    final p = processes;
+    return p.isEmpty ? null : p.map((e) => e.label).join(' · ');
+  }
+
   /// Moves coffee-level farm/altitude/varieties/harvest onto the first
   /// origin, where it has none of its own, and clears them on the coffee.
-  /// Used by the edit form so the values end up on the origin they belong to.
+  /// The process described the whole coffee, so every origin without one
+  /// takes it. Used by the edit form so the values end up on the origin
+  /// they belong to.
   void moveDetailsToOrigins() {
     if (origins.isEmpty) return;
+    for (final o in origins) {
+      o.process ??= process;
+    }
+    process = null;
     final first = origins.first;
     first
       ..producer ??= producer

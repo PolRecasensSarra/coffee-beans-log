@@ -325,6 +325,36 @@ void main() {
     expect(kieni.producer, isNull);
     expect(kieni.origins.single.producer, 'Old coop');
     expect(kieni.producerLabel, 'Old coop');
+    // The coffee's process (washed) goes to its origin too.
+    expect(kieni.process, isNull);
+    expect(kieni.origins.single.process, ProcessMethod.washed);
+  });
+
+  test('a blend is found and counted by the process of any component', () async {
+    await repo.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
+      Origin(countryCode: 'BR', process: ProcessMethod.honey),
+      Origin(countryCode: 'CO', process: ProcessMethod.anaerobic),
+    ]));
+    expect(_names(await repo.search(const CoffeeFilter(processes: {ProcessMethod.anaerobic}))),
+        ['Duo']);
+    // Coffees without origin-level processes still match by their own.
+    expect(_names(await repo.search(const CoffeeFilter(processes: {ProcessMethod.washed}))),
+        contains('Kieni AA'));
+    final stats = await repo.stats();
+    expect(stats.byProcess[ProcessMethod.honey], 1);
+    expect(stats.byProcess[ProcessMethod.anaerobic], 1);
+  });
+
+  test('a blend counts once per process, however many components share it', () async {
+    final before = (await repo.stats()).byProcess[ProcessMethod.honey] ?? 0;
+    await repo.saveCoffee(Coffee(name: 'Honey trio', composition: Composition.blend, origins: [
+      Origin(countryCode: 'CR', process: ProcessMethod.honey),
+      Origin(countryCode: 'CR', process: ProcessMethod.honey),
+      Origin(countryCode: 'SV', process: ProcessMethod.honey),
+    ]));
+    expect((await repo.stats()).byProcess[ProcessMethod.honey], before + 1);
+    expect(_names(await repo.search(const CoffeeFilter(processes: {ProcessMethod.honey}))),
+        ['Honey trio']);
   });
 
   test('backup rejects foreign files', () async {

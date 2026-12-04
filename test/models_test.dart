@@ -192,17 +192,19 @@ void main() {
         altitudeMax: 2200,
         varieties: 'Heirloom',
         harvest: '2024/25',
+        process: ProcessMethod.natural,
         percent: 40,
       ).toRow(5, 1);
       expect(row, {
         'coffee_id': 5, 'country_code': 'ET', 'region': 'Guji', 'producer': 'Hambela',
         'altitude_min': 1900, 'altitude_max': 2200, 'varieties': 'Heirloom', 'harvest': '2024/25',
-        'percent': 40,
+        'process': 'natural', 'percent': 40,
         'position': 1,
       });
       final o = Origin.fromRow(row);
       expect([o.countryCode, o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties,
-          o.harvest, o.percent], ['ET', 'Guji', 'Hambela', 1900, 2200, 'Heirloom', '2024/25', 40]);
+          o.harvest, o.process, o.percent],
+          ['ET', 'Guji', 'Hambela', 1900, 2200, 'Heirloom', '2024/25', ProcessMethod.natural, 40]);
       expect(o.altitudeLabel, '1900–2200 masl');
     });
 
@@ -249,12 +251,42 @@ void main() {
       expect(alone.producer, 'Coop'); // no origin to move it to
     });
 
+    test('a blend lists the process of each component once', () {
+      final c = Coffee(process: ProcessMethod.honey, origins: [
+        Origin(countryCode: 'BR', process: ProcessMethod.natural),
+        Origin(countryCode: 'CO', process: ProcessMethod.washed),
+        Origin(countryCode: 'CO', process: ProcessMethod.washed),
+        Origin(countryCode: 'ET'),
+      ]);
+      expect(c.processes, [ProcessMethod.natural, ProcessMethod.washed]);
+      expect(c.processLabel, 'Natural · Washed');
+      // Without processes on its origins, the coffee's own is used.
+      expect(Coffee(process: ProcessMethod.honey).processLabel, 'Honey');
+      expect(Coffee().processLabel, isNull);
+    });
+
+    test('moveDetailsToOrigins gives the process to every origin without one', () {
+      final c = Coffee(process: ProcessMethod.washed, origins: [
+        Origin(countryCode: 'CO'),
+        Origin(countryCode: 'BR', process: ProcessMethod.natural),
+      ])..moveDetailsToOrigins();
+      expect(c.process, isNull);
+      expect(c.origins.map((o) => o.process), [ProcessMethod.washed, ProcessMethod.natural]);
+    });
+
     test('copy keeps every origin field', () {
-      final a = Coffee(origins: [Origin(countryCode: 'CO', producer: 'X', percent: 60)]);
+      final a = Coffee(origins: [
+        Origin(countryCode: 'CO', region: 'Huila', producer: 'X', altitudeMin: 1700,
+            altitudeMax: 1900, varieties: 'Caturra', harvest: '2025',
+            process: ProcessMethod.washed, percent: 60),
+      ]);
       final b = a.copy();
-      b.origins.single.producer = 'Y';
+      expect(b.origins.single.toRow(1, 0), a.origins.single.toRow(1, 0));
+      b.origins.single
+        ..producer = 'Y'
+        ..process = ProcessMethod.natural;
       expect(a.origins.single.producer, 'X');
-      expect(b.origins.single.percent, 60);
+      expect(a.origins.single.process, ProcessMethod.washed);
     });
   });
 

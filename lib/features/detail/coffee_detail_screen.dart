@@ -423,7 +423,7 @@ class _SpecGrid extends StatelessWidget {
       ),
       if (!perComponent) (Icons.place_outlined, 'Region', regions.isEmpty ? null : regions),
       if (!perComponent) (Icons.landscape_outlined, 'Altitude', c.altitudeLabel),
-      (Icons.water_drop_outlined, 'Process', c.process?.label),
+      if (!perComponent) (Icons.water_drop_outlined, 'Process', c.processLabel),
       if (!perComponent) (Icons.eco_outlined, 'Variety', c.varietiesLabel),
       if (!perComponent) (Icons.agriculture_outlined, 'Producer', c.producerLabel),
       if (!perComponent) (Icons.event_outlined, 'Harvest', c.harvestLabel),
@@ -498,7 +498,7 @@ class _SpecGrid extends StatelessWidget {
 }
 
 /// One component of a blend: country and region, then farm, altitude,
-/// varieties, harvest and share when known.
+/// process, varieties, harvest and share when known.
 class _OriginComponentTile extends StatelessWidget {
   const _OriginComponentTile({required this.origin});
   final Origin origin;
@@ -513,6 +513,7 @@ class _OriginComponentTile extends StatelessWidget {
       if ((o.region ?? '').isNotEmpty) o.region!,
     ].join(' · ');
     final details = <(IconData, String)>[
+      if (o.process != null) (Icons.water_drop_outlined, o.process!.label),
       if ((o.producer ?? '').isNotEmpty) (Icons.agriculture_outlined, o.producer!),
       if (o.altitudeLabel != null) (Icons.landscape_outlined, o.altitudeLabel!),
       if ((o.varieties ?? '').isNotEmpty) (Icons.eco_outlined, o.varieties!),
