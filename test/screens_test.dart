@@ -258,6 +258,40 @@ void main() {
       await _settle(tester);
       expect(find.text('Coffee not found'), findsOneWidget);
     });
+
+    testWidgets('a new bag starts from the last one and saves with quick picks', (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri', roaster: 'Nomad'));
+        await r.savePurchase(Purchase(
+            coffeeId: id, price: 14, currency: 'EUR', weightG: 250, shop: 'Nomad Shop',
+            date: DateTime(2025)));
+      });
+      appRouter.go('/coffee/$id?purchase=1');
+      await _settle(tester);
+
+      expect(find.text('New bag'), findsOneWidget);
+      expect(find.text('Filled in from your last bag'), findsOneWidget);
+      expect(find.text('€56.00 / kg'), findsOneWidget);
+      // Opened, finished and notes are folded away for a new bag.
+      expect(find.text('Opened on'), findsNothing);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '500 g'));
+      await tester.tap(find.widgetWithText(ChoiceChip, '3 days ago'));
+      await _settle(tester);
+      expect(find.text('€28.00 / kg'), findsOneWidget);
+      expect(find.textContaining('Best until'), findsOneWidget);
+
+      await tester.tap(find.text('Save bag'));
+      await _settle(tester);
+      final bags = (await tester.runAsync(() => repo.getDetail(id)))!.purchases;
+      expect(bags, hasLength(2));
+      final bag = bags.first;
+      expect(bag.weightG, 500);
+      expect(bag.price, 14);
+      expect(bag.shop, 'Nomad Shop');
+      expect(DateTime.now().difference(bag.roastDate!).inDays, 3);
+    });
   });
 
   group('stats', () {
