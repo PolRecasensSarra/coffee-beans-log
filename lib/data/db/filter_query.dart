@@ -38,17 +38,18 @@ SqlClause buildFilterClause(CoffeeFilter f) {
       'c.aroma_notes',
       'c.personal_notes',
     ];
+    const originTextCols = ['region', 'producer', 'varieties'];
     final parts = <String>[
       for (final col in textCols) "LOWER(IFNULL($col, '')) LIKE ?",
       'c.barcode = ?',
-      'EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id AND '
-          "(LOWER(IFNULL(o.region, '')) LIKE ?"
+      'EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id AND ('
+          '${[for (final col in originTextCols) "LOWER(IFNULL(o.$col, '')) LIKE ?"].join(' OR ')}'
           '${codes.isEmpty ? '' : ' OR o.country_code IN (${_placeholders(codes.length)})'}))',
     ];
     args
       ..addAll(List.filled(textCols.length, like))
       ..add(f.query.trim())
-      ..add(like)
+      ..addAll(List.filled(originTextCols.length, like))
       ..addAll(codes);
     conds.add('(${parts.join(' OR ')})');
   }
@@ -97,8 +98,11 @@ SqlClause buildFilterClause(CoffeeFilter f) {
     args.add(f.minSca);
   }
   if (f.minAltitude != null) {
-    conds.add('COALESCE(c.altitude_max, c.altitude_min) >= ?');
-    args.add(f.minAltitude);
+    // Any component grown that high (or the coffee itself, without origins).
+    conds.add('(COALESCE(c.altitude_max, c.altitude_min) >= ? OR EXISTS ('
+        'SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id '
+        'AND COALESCE(o.altitude_max, o.altitude_min) >= ?))');
+    args.addAll([f.minAltitude, f.minAltitude]);
   }
   if (f.minRating != null) {
     conds.add('c.rating >= ?');

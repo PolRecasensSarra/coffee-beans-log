@@ -111,7 +111,8 @@ class _CompareView extends ConsumerWidget {
       textRow('Region', _region(ca), _region(cb)),
       textRow('Altitude', ca.altitudeLabel, cb.altitudeLabel),
       textRow('Process', ca.process?.label, cb.process?.label),
-      textRow('Variety', ca.varieties, cb.varieties),
+      textRow('Variety', ca.varietiesLabel, cb.varietiesLabel),
+      textRow('Producer', ca.producerLabel, cb.producerLabel),
       textRow('Species', ca.species?.label, cb.species?.label),
       textRow('Form', ca.form.label, cb.form.label),
       if (ca.roastLevel != null || cb.roastLevel != null)
