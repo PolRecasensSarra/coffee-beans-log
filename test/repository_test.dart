@@ -289,6 +289,44 @@ void main() {
     expect(detail.equipment[detail.recipes.single.equipmentId]!.name, 'Magnifica Start');
   });
 
+  test('farm, variety and altitude of any blend component are searchable', () async {
+    await repo.saveCoffee(Coffee(name: 'Two farms', composition: Composition.blend, origins: [
+      Origin(countryCode: 'CO', region: 'Huila', producer: 'El Paraíso', altitudeMin: 1500),
+      Origin(countryCode: 'CO', region: 'Nariño', producer: 'La Esperanza',
+          varieties: 'Pink Bourbon', altitudeMin: 2100, altitudeMax: 2300),
+    ]));
+    expect(_names(await repo.search(const CoffeeFilter(query: 'esperanza'))), ['Two farms']);
+    expect(_names(await repo.search(const CoffeeFilter(query: 'pink bourbon'))), ['Two farms']);
+    expect(_names(await repo.search(const CoffeeFilter(minAltitude: 2200))), ['Two farms']);
+    final saved = (await repo.search(const CoffeeFilter(query: 'two farms'))).single.coffee;
+    expect(saved.origins.map((o) => o.producer), ['El Paraíso', 'La Esperanza']);
+    expect(saved.altitudeLabel, '1500–2300 masl');
+  });
+
+  test('restoring a pre-v6 backup moves farm details onto the origin', () async {
+    final json = await BackupService(repo).buildBackup(includePhotos: false);
+    for (final c in json['coffees'] as List) {
+      final row = c as Map<String, Object?>;
+      if (row['name'] == 'Kieni AA') row['producer'] = 'Old coop';
+    }
+    // Origins as they were before v6.
+    json['coffee_origins'] = [
+      for (final o in json['coffee_origins'] as List)
+        {
+          for (final e in (o as Map<String, Object?>).entries)
+            if (const ['id', 'coffee_id', 'country_code', 'region', 'position'].contains(e.key))
+              e.key: e.value,
+        },
+    ];
+    final other = await openTestRepo(separate: true);
+    await BackupService(other)
+        .restore(Uint8List.fromList(utf8.encode(jsonEncode(json))), replace: true);
+    final kieni = (await other.search(const CoffeeFilter(query: 'kieni'))).first.coffee;
+    expect(kieni.producer, isNull);
+    expect(kieni.origins.single.producer, 'Old coop');
+    expect(kieni.producerLabel, 'Old coop');
+  });
+
   test('backup rejects foreign files', () async {
     final backup = BackupService(repo);
     expect(() => backup.restore(Uint8List.fromList(utf8.encode('{"a":1}')), replace: true),

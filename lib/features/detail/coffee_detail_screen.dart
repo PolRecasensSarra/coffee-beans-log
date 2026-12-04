@@ -404,12 +404,15 @@ class _SpecGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = coffee;
+    // A blend lists each component on its own line, so a farm or an
+    // altitude is never read as belonging to the wrong country.
+    final perComponent = c.origins.length > 1;
     final regions = c.origins
         .where((o) => (o.region ?? '').isNotEmpty)
         .map((o) => o.region!)
         .join(' · ');
     final specs = <(IconData, String, String?)>[
-      (
+      if (!perComponent) (
         Icons.public,
         'Origin',
         c.origins.isEmpty
@@ -418,11 +421,11 @@ class _SpecGrid extends StatelessWidget {
                 .map((o) => '${countryByCode(o.countryCode)?.flag ?? ''} ${countryName(o.countryCode)}')
                 .join(', ')
       ),
-      (Icons.place_outlined, 'Region', regions.isEmpty ? null : regions),
-      (Icons.landscape_outlined, 'Altitude', c.altitudeLabel),
+      if (!perComponent) (Icons.place_outlined, 'Region', regions.isEmpty ? null : regions),
+      if (!perComponent) (Icons.landscape_outlined, 'Altitude', c.altitudeLabel),
       (Icons.water_drop_outlined, 'Process', c.process?.label),
-      (Icons.eco_outlined, 'Variety', c.varieties),
-      (Icons.agriculture_outlined, 'Producer', c.producer),
+      if (!perComponent) (Icons.eco_outlined, 'Variety', c.varietiesLabel),
+      if (!perComponent) (Icons.agriculture_outlined, 'Producer', c.producerLabel),
       (Icons.event_outlined, 'Harvest', c.harvest),
       (
         Icons.percent,
@@ -431,10 +434,27 @@ class _SpecGrid extends StatelessWidget {
       ),
     ].where((s) => s.$3 != null && s.$3!.isNotEmpty).toList();
 
+    if (perComponent) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final o in c.origins)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _OriginComponentTile(origin: o),
+          ),
+        if (specs.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          _grid(context, specs),
+        ],
+      ]);
+    }
     if (specs.isEmpty) {
       return Text('No origin details yet. Tap edit to complete the sheet.',
           style: Theme.of(context).textTheme.bodyMedium);
     }
+    return _grid(context, specs);
+  }
+
+  Widget _grid(BuildContext context, List<(IconData, String, String?)> specs) {
     return LayoutBuilder(builder: (context, box) {
       final w = (box.maxWidth - 12) / 2;
       return Wrap(
@@ -474,6 +494,55 @@ class _SpecGrid extends StatelessWidget {
         ],
       );
     });
+  }
+}
+
+/// One component of a blend: country and region, then farm, altitude,
+/// varieties and share when known.
+class _OriginComponentTile extends StatelessWidget {
+  const _OriginComponentTile({required this.origin});
+  final Origin origin;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = origin;
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final title = [
+      '${countryByCode(o.countryCode)?.flag ?? ''} ${countryName(o.countryCode)}'.trim(),
+      if ((o.region ?? '').isNotEmpty) o.region!,
+    ].join(' · ');
+    final details = <(IconData, String)>[
+      if ((o.producer ?? '').isNotEmpty) (Icons.agriculture_outlined, o.producer!),
+      if (o.altitudeLabel != null) (Icons.landscape_outlined, o.altitudeLabel!),
+      if ((o.varieties ?? '').isNotEmpty) (Icons.eco_outlined, o.varieties!),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(title, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+            ),
+            if (o.percent != null)
+              Text('${o.percent}%',
+                  style: t.titleSmall?.copyWith(color: scheme.primary)),
+          ]),
+          if (details.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 14, runSpacing: 4, children: [
+              for (final (icon, text) in details)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 16, color: scheme.primary),
+                  const SizedBox(width: 4),
+                  Text(text, style: t.bodyMedium),
+                ]),
+            ]),
+          ],
+        ]),
+      ),
+    );
   }
 }
 

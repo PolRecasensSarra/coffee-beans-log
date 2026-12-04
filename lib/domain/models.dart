@@ -20,23 +20,73 @@ int? _fromNullableBool(bool? v) => v == null ? null : (v ? 1 : 0);
 DateTime? _toDate(Object? v) =>
     v == null ? null : DateTime.fromMillisecondsSinceEpoch(_toInt(v)!);
 
+/// One component of a coffee: where it comes from and, when known, the farm,
+/// altitude and varieties of that part. A single origin has one; a blend has
+/// one per component (two farms of the same country are two components).
 class Origin {
-  Origin({required this.countryCode, this.region});
+  Origin({
+    required this.countryCode,
+    this.region,
+    this.producer,
+    this.altitudeMin,
+    this.altitudeMax,
+    this.varieties,
+    this.percent,
+  });
 
   String countryCode;
   String? region;
+  String? producer;
+  int? altitudeMin;
+  int? altitudeMax;
+  String? varieties;
+
+  /// Share of the blend, 1..100. Optional.
+  int? percent;
+
+  bool get hasDetails =>
+      producer != null || altitudeMin != null || altitudeMax != null || varieties != null;
+
+  String? get altitudeLabel => formatAltitude(altitudeMin, altitudeMax);
+
+  Origin copy() => Origin(
+        countryCode: countryCode,
+        region: region,
+        producer: producer,
+        altitudeMin: altitudeMin,
+        altitudeMax: altitudeMax,
+        varieties: varieties,
+        percent: percent,
+      );
 
   Map<String, Object?> toRow(int coffeeId, int position) => {
         'coffee_id': coffeeId,
         'country_code': countryCode,
         'region': region,
+        'producer': producer,
+        'altitude_min': altitudeMin,
+        'altitude_max': altitudeMax,
+        'varieties': varieties,
+        'percent': percent,
         'position': position,
       };
 
   factory Origin.fromRow(Map<String, Object?> r) => Origin(
         countryCode: r['country_code'] as String,
         region: r['region'] as String?,
+        producer: r['producer'] as String?,
+        altitudeMin: _toInt(r['altitude_min']),
+        altitudeMax: _toInt(r['altitude_max']),
+        varieties: r['varieties'] as String?,
+        percent: _toInt(r['percent']),
       );
+}
+
+/// "1700–1900 masl", "1500 masl" or null.
+String? formatAltitude(int? min, int? max) {
+  if (min == null && max == null) return null;
+  if (min != null && max != null && min != max) return '$min–$max masl';
+  return '${min ?? max} masl';
 }
 
 /// A coffee (one product / bag reference) in the personal library.
@@ -148,14 +198,52 @@ class Coffee {
       ? 'Unknown roaster'
       : roaster!;
 
+  /// Farm, altitude and varieties live on each origin. The coffee-level
+  /// fields only hold them for a coffee without any origin (or data saved
+  /// before v6); these getters read whichever applies.
+  bool get _detailsOnOrigins => origins.any((o) => o.hasDetails);
+
+  /// Altitude span of the whole coffee (lowest to highest component).
   String? get altitudeLabel {
-    if (altitudeMin == null && altitudeMax == null) return null;
-    if (altitudeMin != null &&
-        altitudeMax != null &&
-        altitudeMin != altitudeMax) {
-      return '$altitudeMin–$altitudeMax masl';
+    if (!_detailsOnOrigins) return formatAltitude(altitudeMin, altitudeMax);
+    final values = [
+      for (final o in origins) ...[o.altitudeMin, o.altitudeMax],
+    ].whereType<int>().toList();
+    if (values.isEmpty) return null;
+    values.sort();
+    return formatAltitude(values.first, values.last);
+  }
+
+  String? _joined(String? Function(Origin) of, String? fallback) {
+    if (!_detailsOnOrigins) return fallback;
+    final seen = <String>{};
+    for (final o in origins) {
+      final v = of(o)?.trim();
+      if (v != null && v.isNotEmpty) seen.add(v);
     }
-    return '${altitudeMin ?? altitudeMax} masl';
+    return seen.isEmpty ? null : seen.join(' · ');
+  }
+
+  String? get producerLabel => _joined((o) => o.producer, producer);
+  String? get varietiesLabel => _joined((o) => o.varieties, varieties);
+
+  /// Moves coffee-level farm/altitude/varieties onto the first origin, when
+  /// there is one and it has none of its own. Used by the edit form so the
+  /// values end up on the component they belong to.
+  void moveDetailsToOrigins() {
+    if (origins.isEmpty) return;
+    final first = origins.first;
+    if (!first.hasDetails) {
+      first
+        ..producer = producer
+        ..altitudeMin = altitudeMin
+        ..altitudeMax = altitudeMax
+        ..varieties = varieties;
+    }
+    producer = null;
+    altitudeMin = null;
+    altitudeMax = null;
+    varieties = null;
   }
 
   Map<String, Object?> toRow() => {
@@ -260,10 +348,7 @@ class Coffee {
   /// Deep copy (used by the edit form so cancelling does not mutate state).
   Coffee copy() => Coffee.fromRow(
         toRow(),
-        origins: [
-          for (final o in origins)
-            Origin(countryCode: o.countryCode, region: o.region),
-        ],
+        origins: [for (final o in origins) o.copy()],
       );
 }
 

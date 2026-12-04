@@ -497,6 +497,8 @@ class CoffeeRepository {
           await txn.insert(table, copy);
         }
       }
+      // Backups made before v6 keep farm/altitude/varieties on the coffee.
+      await moveOriginDetails(txn);
 
       final eqMap = <int, int>{};
       for (final row in data['equipment'] ?? const <Map<String, Object?>>[]) {

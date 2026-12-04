@@ -184,10 +184,65 @@ void main() {
 
   group('Origin', () {
     test('row round trip', () {
-      final row = Origin(countryCode: 'ET', region: 'Guji').toRow(5, 1);
-      expect(row, {'coffee_id': 5, 'country_code': 'ET', 'region': 'Guji', 'position': 1});
+      final row = Origin(
+        countryCode: 'ET',
+        region: 'Guji',
+        producer: 'Hambela',
+        altitudeMin: 1900,
+        altitudeMax: 2200,
+        varieties: 'Heirloom',
+        percent: 40,
+      ).toRow(5, 1);
+      expect(row, {
+        'coffee_id': 5, 'country_code': 'ET', 'region': 'Guji', 'producer': 'Hambela',
+        'altitude_min': 1900, 'altitude_max': 2200, 'varieties': 'Heirloom', 'percent': 40,
+        'position': 1,
+      });
       final o = Origin.fromRow(row);
-      expect([o.countryCode, o.region], ['ET', 'Guji']);
+      expect([o.countryCode, o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.percent],
+          ['ET', 'Guji', 'Hambela', 1900, 2200, 'Heirloom', 40]);
+      expect(o.altitudeLabel, '1900–2200 masl');
+    });
+
+    test('a blend reads farm, altitude and variety from its components', () {
+      final c = Coffee(origins: [
+        Origin(countryCode: 'CO', producer: 'El Paraíso', altitudeMin: 1800, varieties: 'Caturra'),
+        Origin(countryCode: 'ET', producer: 'Hambela', altitudeMin: 2000, altitudeMax: 2200),
+        Origin(countryCode: 'ET', producer: 'Hambela'),
+      ]);
+      expect(c.producerLabel, 'El Paraíso · Hambela');
+      expect(c.varietiesLabel, 'Caturra');
+      expect(c.altitudeLabel, '1800–2200 masl');
+    });
+
+    test('without details on origins the coffee-level values are used', () {
+      final c = Coffee(
+          producer: 'Coop', varieties: 'SL28', altitudeMin: 1700,
+          origins: [Origin(countryCode: 'KE')]);
+      expect([c.producerLabel, c.varietiesLabel, c.altitudeLabel], ['Coop', 'SL28', '1700 masl']);
+    });
+
+    test('moveDetailsToOrigins puts coffee-level values on the first origin', () {
+      final c = Coffee(
+          producer: 'Coop', altitudeMin: 1700, altitudeMax: 1900, varieties: 'SL28',
+          origins: [Origin(countryCode: 'KE'), Origin(countryCode: 'ET')]);
+      c.moveDetailsToOrigins();
+      expect([c.producer, c.altitudeMin, c.altitudeMax, c.varieties], [null, null, null, null]);
+      final first = c.origins.first;
+      expect([first.producer, first.altitudeMin, first.altitudeMax, first.varieties],
+          ['Coop', 1700, 1900, 'SL28']);
+      expect(c.origins.last.hasDetails, isFalse);
+
+      final alone = Coffee(producer: 'Coop')..moveDetailsToOrigins();
+      expect(alone.producer, 'Coop'); // no origin to move it to
+    });
+
+    test('copy keeps every origin field', () {
+      final a = Coffee(origins: [Origin(countryCode: 'CO', producer: 'X', percent: 60)]);
+      final b = a.copy();
+      b.origins.single.producer = 'Y';
+      expect(a.origins.single.producer, 'X');
+      expect(b.origins.single.percent, 60);
     });
   });
 

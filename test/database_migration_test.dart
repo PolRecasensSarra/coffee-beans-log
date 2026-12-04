@@ -147,6 +147,59 @@ void main() {
     expect(await repo.search(const CoffeeFilter(shelf: ShelfView.onShelf)), isEmpty);
   });
 
+  test('v5 databases upgrade: farm, altitude and variety move to the first origin', () async {
+    final path = tempDbPath('v5');
+    final v5 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 5,
+          onCreate: (db, _) async {
+            await AppDatabase.createCoreTables(db);
+            await AppDatabase.createEquipmentTables(db);
+            // coffee_origins as it was before v6.
+            await db.execute('DROP TABLE coffee_origins');
+            await db.execute('''CREATE TABLE coffee_origins (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
+              country_code TEXT NOT NULL, region TEXT, position INTEGER NOT NULL DEFAULT 0)''');
+            Map<String, Object?> coffee(int id, String name) => {
+                  'id': id, 'name': name, 'form': 'wholeBean', 'composition': 'singleOrigin',
+                  'producer': 'Farm $id', 'altitude_min': 1700, 'altitude_max': 1900,
+                  'varieties': 'Caturra', 'created_at': 0, 'updated_at': 0,
+                };
+            await db.insert('coffees', coffee(1, 'Single'));
+            await db.insert('coffees', coffee(2, 'Blend')..['composition'] = 'blend');
+            await db.insert('coffees', coffee(3, 'Unknown origin'));
+            await db.insert('coffee_origins',
+                {'coffee_id': 1, 'country_code': 'CO', 'region': 'Huila', 'position': 0});
+            await db.insert('coffee_origins', {'coffee_id': 2, 'country_code': 'ET', 'position': 1});
+            await db.insert('coffee_origins', {'coffee_id': 2, 'country_code': 'BR', 'position': 0});
+          },
+        ));
+    await v5.close();
+
+    final repo = await _upgrade(path);
+    expect(await repo.db.getVersion(), AppDatabase.schemaVersion);
+
+    final single = (await repo.getCoffee(1))!;
+    expect(single.producer, isNull);
+    final o = single.origins.single;
+    expect([o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties],
+        ['Huila', 'Farm 1', 1700, 1900, 'Caturra']);
+
+    final blend = (await repo.getCoffee(2))!;
+    expect(blend.origins.map((o) => o.countryCode), ['BR', 'ET']);
+    expect(blend.origins.first.producer, 'Farm 2');
+    expect(blend.origins.last.hasDetails, isFalse);
+
+    final unknown = (await repo.getCoffee(3))!;
+    expect([unknown.producer, unknown.altitudeMin, unknown.varieties], ['Farm 3', 1700, 'Caturra']);
+    expect(unknown.origins, isEmpty);
+
+    // Running it again changes nothing.
+    await moveOriginDetails(repo.db);
+    expect((await repo.getCoffee(2))!.origins.last.hasDetails, isFalse);
+  });
+
   group('legacy brew settings', () {
     test('a v1 row becomes a recipe row', () {
       final row = legacyBrewToRecipeRow({

@@ -9,7 +9,8 @@ class AppDatabase {
   /// v3: per-drink default values on equipment.
   /// v4: purchases can be marked as finished.
   /// v5: drinks on equipment keep only their volume (ml).
-  static const int schemaVersion = 5;
+  /// v6: farm, altitude, varieties and blend share per origin.
+  static const int schemaVersion = 6;
   static const String fileName = 'remembrew.db';
 
   /// [legacyGrindMax] is the grinder range the user had configured in v1;
@@ -38,6 +39,12 @@ class AppDatabase {
             await _addColumnIfMissing(db, 'purchases', 'finished_date', 'INTEGER');
           }
           if (from < 5) await keepOnlyDrinkVolumes(db);
+          if (from < 6) {
+            for (final (col, type) in originDetailColumns) {
+              await _addColumnIfMissing(db, 'coffee_origins', col, type);
+            }
+            await moveOriginDetails(db);
+          }
         },
       ),
     );
@@ -93,6 +100,11 @@ class AppDatabase {
         coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
         country_code TEXT NOT NULL,
         region TEXT,
+        producer TEXT,
+        altitude_min INTEGER,
+        altitude_max INTEGER,
+        varieties TEXT,
+        percent INTEGER,
         position INTEGER NOT NULL DEFAULT 0
       )''');
     batch.execute(
@@ -114,6 +126,15 @@ class AppDatabase {
     batch.execute('CREATE INDEX idx_purchases_coffee ON purchases(coffee_id)');
     await batch.commit(noResult: true);
   }
+
+  /// Columns added to `coffee_origins` in v6.
+  static const originDetailColumns = [
+    ('producer', 'TEXT'),
+    ('altitude_min', 'INTEGER'),
+    ('altitude_max', 'INTEGER'),
+    ('varieties', 'TEXT'),
+    ('percent', 'INTEGER'),
+  ];
 
   static Future<void> _addColumnIfMissing(
       DatabaseExecutor db, String table, String column, String type) async {
