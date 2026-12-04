@@ -338,9 +338,58 @@ void main() {
     });
   });
 
-  test('CoffeeListItem is on the shelf until its latest bag is finished', () {
-    expect(CoffeeListItem(Coffee(), null, 0).onShelf, isTrue);
-    expect(CoffeeListItem(Coffee(), null, 1, lastFinishedDate: DateTime(2026)).onShelf, isFalse);
+  group('bags', () {
+    Purchase bag(int id, DateTime date, {DateTime? opened, DateTime? finished}) =>
+        Purchase(id: id, coffeeId: 1, date: date, openedDate: opened, finishedDate: finished);
+
+    test('a CoffeeListItem without a bag has no state; only open and unopened are at home', () {
+      final item = CoffeeListItem(Coffee(), null, 0);
+      expect(item.state, BagState.none);
+      expect(item.bagCount, 0);
+      expect(BagState.values.where((s) => s.atHome), [BagState.open, BagState.unopened]);
+    });
+
+    test('isOpen: opened and not finished', () {
+      expect(bag(1, DateTime(2026)).isOpen, isFalse);
+      expect(bag(1, DateTime(2026), opened: DateTime(2026)).isOpen, isTrue);
+      expect(bag(1, DateTime(2026), opened: DateTime(2026), finished: DateTime(2026)).isOpen,
+          isFalse);
+    });
+
+    test('bagsAtHome leaves out finished bags and the ones bought before them', () {
+      final old = bag(1, DateTime(2026, 1));
+      final done = bag(2, DateTime(2026, 6), finished: DateTime(2026, 7));
+      final fresh = bag(3, DateTime(2026, 8));
+      expect(bagsAtHome([old, done, fresh]), [fresh]);
+      expect(bagsAtHome([old]), [old]);
+      expect(bagsAtHome([]), isEmpty);
+    });
+
+    test('currentBag: the open one, else the first bought sealed, else the last bought', () {
+      final sealedOld = bag(1, DateTime(2026, 3));
+      final sealedNew = bag(2, DateTime(2026, 4));
+      final open = bag(3, DateTime(2026, 5), opened: DateTime(2026, 5, 2));
+      expect(currentBag([]), isNull);
+      expect(currentBag([sealedNew, open, sealedOld]), open);
+      expect(currentBag([sealedNew, sealedOld]), sealedOld);
+
+      final a = bag(1, DateTime(2026, 1), finished: DateTime(2026, 2));
+      final b = bag(2, DateTime(2026, 3), finished: DateTime(2026, 4));
+      expect(currentBag([a, b]), b);
+    });
+
+    test('bagStateOf', () {
+      final done = bag(2, DateTime(2026, 6), finished: DateTime(2026, 7));
+      final older = bag(1, DateTime(2026, 1));
+      final open = bag(3, DateTime(2026, 8), opened: DateTime(2026, 8));
+      final sealed = bag(4, DateTime(2026, 9));
+      final all = [older, done, open, sealed];
+      expect(bagStateOf(null, const []), BagState.none);
+      expect(bagStateOf(done, all), BagState.finished);
+      expect(bagStateOf(older, all), BagState.finished);
+      expect(bagStateOf(open, all), BagState.open);
+      expect(bagStateOf(sealed, all), BagState.unopened);
+    });
   });
 
   group('enums', () {

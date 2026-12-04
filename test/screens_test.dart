@@ -64,7 +64,11 @@ void main() {
   group('library', () {
     testWidgets('search filters the library itself as you type', (tester) async {
       await _pumpApp(tester, seed: _seedTwo);
+      // At home only has the coffee with a bag; the library has both.
       expect(find.text('Kenya Nyeri'), findsOneWidget);
+      expect(find.text('Brazil Cerrado'), findsNothing);
+      await tester.tap(find.text('Library'));
+      await _settle(tester);
       expect(find.text('Brazil Cerrado'), findsOneWidget);
       expect(find.byType(TextField), findsNothing); // search is collapsed
 
@@ -75,7 +79,7 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Add coffee'), findsNothing);
       expect(find.byTooltip('Filters'), findsNothing);
-      expect(find.text('On my shelf'), findsNothing);
+      expect(find.text('At home'), findsNothing);
       // While the field is empty, suggestions from the library show.
       expect(find.text('Roasters'), findsOneWidget);
       expect(find.widgetWithText(ActionChip, 'Nomad'), findsOneWidget);
@@ -170,6 +174,51 @@ void main() {
       expect(find.widgetWithText(TextField, 'Right Side'), findsOneWidget);
       expect(find.text('Brazil Cerrado'), findsOneWidget);
       expect(find.text('Kenya Nyeri'), findsNothing);
+    });
+
+    testWidgets('At home splits open and unopened bags; the library says where each is',
+        (tester) async {
+      await _pumpApp(tester, seed: (r) async {
+        final kenya = await r.saveCoffee(Coffee(name: 'Kenya Nyeri'));
+        await r.savePurchase(Purchase(
+            coffeeId: kenya, date: DateTime(2026, 11), openedDate: DateTime(2026, 11, 2)));
+        final guji = await r.saveCoffee(Coffee(name: 'Guji'));
+        await r.savePurchase(Purchase(coffeeId: guji, date: DateTime(2026, 11, 3)));
+        await r.savePurchase(Purchase(coffeeId: guji, date: DateTime(2026, 11, 4)));
+        final peru = await r.saveCoffee(Coffee(name: 'Peru'));
+        await r.savePurchase(Purchase(
+            coffeeId: peru, date: DateTime(2026, 10), openedDate: DateTime(2026, 10, 2),
+            finishedDate: DateTime(2026, 10, 12)));
+        await r.saveCoffee(Coffee(name: 'Brazil Cerrado'));
+      });
+      expect(find.text('3 bags'), findsOneWidget);
+      expect(find.text('OPEN · 1'), findsOneWidget);
+      expect(find.text('UNOPENED · 2'), findsOneWidget);
+      expect(find.textContaining('×2'), findsOneWidget);
+      expect(find.text('Kenya Nyeri'), findsOneWidget);
+      for (final gone in ['Peru', 'Brazil Cerrado']) {
+        expect(find.textContaining(gone), findsNothing, reason: gone);
+      }
+      // Open comes before Unopened.
+      expect(tester.getTopLeft(find.text('OPEN · 1')).dy,
+          lessThan(tester.getTopLeft(find.text('UNOPENED · 2')).dy));
+
+      await tester.tap(find.text('Library'));
+      await _settle(tester);
+      expect(find.text('4 coffees'), findsOneWidget);
+      expect(find.text('OPEN · 1'), findsNothing);
+      for (final state in ['Open', 'Unopened', 'Finished Oct 12', 'No bag logged']) {
+        expect(find.text(state), findsOneWidget, reason: state);
+      }
+    });
+
+    testWidgets('with nothing at home, the empty state leads to the library', (tester) async {
+      await _pumpApp(tester,
+          seed: (r) async => r.saveCoffee(Coffee(name: 'Brazil Cerrado')));
+      expect(find.text('Nothing at home'), findsOneWidget);
+      await tester.tap(find.text('Open library'));
+      await _settle(tester);
+      expect(find.text('Brazil Cerrado'), findsOneWidget);
     });
 
     testWidgets('add button offers the ways to add a coffee', (tester) async {
@@ -613,6 +662,65 @@ void main() {
       await tester.tap(find.descendant(of: opened, matching: find.widgetWithText(ChoiceChip, 'Not yet')).first);
       await _settle(tester);
       expect(find.text('Finished on'), findsNothing);
+    });
+
+    testWidgets('This bag: open it first, then mark it as finished', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri'));
+        await r.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 1)));
+        await r.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 2)));
+      });
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+
+      Future<void> tapButton(String label) async {
+        await tester.scrollUntilVisible(find.text(label), 200,
+            scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.text(label));
+        await _settle(tester);
+      }
+
+      expect(find.text('1 more unopened'), findsOneWidget);
+      expect(find.text('Unopened'), findsOneWidget);
+      // No roast date: the stage bar is there, grey, with the way to add it.
+      expect(find.byKey(const ValueKey('stage-bar')), findsOneWidget);
+      expect(find.text('Add roast date'), findsOneWidget);
+      expect(find.text('Mark as finished'), findsNothing);
+      await tapButton('Open this bag');
+      expect(find.text('Bag opened'), findsOneWidget);
+      expect(find.text('Open this bag'), findsNothing);
+      expect(find.textContaining('Opened '), findsOneWidget);
+
+      await tapButton('Mark as finished');
+      // The other bag is next: still sealed, so it offers to open it.
+      expect(find.text('Open this bag'), findsOneWidget);
+      expect(find.text('1 more unopened'), findsNothing);
+    });
+
+    testWidgets('the pencil on This bag edits the bag shown', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri'));
+        await r.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 1)));
+      });
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+
+      final pencil = find.byTooltip('Edit bag');
+      await tester.scrollUntilVisible(pencil, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(pencil);
+      await _settle(tester);
+      expect(find.text('Edit bag'), findsOneWidget); // the sheet's title
+    });
+
+    testWidgets('no pencil on This bag before any bag is logged', (tester) async {
+      late int id;
+      await _pumpApp(tester,
+          seed: (r) async => id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri')));
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+      expect(find.byTooltip('Edit bag'), findsNothing);
     });
   });
 

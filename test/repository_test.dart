@@ -7,7 +7,6 @@ import 'package:remembrew/domain/coffee_filter.dart';
 import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/flavor_wheel.dart';
-import 'package:remembrew/domain/freshness.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -198,26 +197,53 @@ void main() {
     expect(s.topRated.first.name, 'Kieni AA');
   });
 
-  test('finished bags leave "On my shelf"; a new bag brings the coffee back', () async {
+  test('a bag goes unopened → open → finished; a new bag brings the coffee back home', () async {
     final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
     final bag = Purchase(coffeeId: id, date: DateTime(2026, 10, 1), roastDate: DateTime(2026, 9, 28));
-    await repo.savePurchase(bag);
-    const shelf = CoffeeFilter(shelf: ShelfView.onShelf);
-    expect(_names(await repo.search(shelf)), contains('Kieni AA'));
+    bag.id = await repo.savePurchase(bag);
+    const home = CoffeeFilter(shelf: ShelfView.atHome);
+    var item = (await repo.search(home)).single;
+    expect([item.coffee.name, item.state, item.bagCount], ['Kieni AA', BagState.unopened, 1]);
+    expect(item.roastDate, DateTime(2026, 9, 28));
+    // Coffees with no bag logged are not at home, only in the library.
+    expect(_names(await repo.search(home)), isNot(contains('House Blend')));
+    expect((await repo.search(const CoffeeFilter(query: 'house'))).single.state, BagState.none);
+
+    await repo.savePurchase(bag..openedDate = DateTime(2026, 10, 5));
+    item = (await repo.search(home)).single;
+    expect([item.state, item.openedDate], [BagState.open, DateTime(2026, 10, 5)]);
 
     await repo.savePurchase(bag..finishedDate = DateTime(2026, 10, 20));
-    expect(_names(await repo.search(shelf)), isNot(contains('Kieni AA')));
-    expect(_names(await repo.search(const CoffeeFilter())), contains('Kieni AA'));
-    // Coffees with no purchase logged count as on the shelf.
-    expect(_names(await repo.search(shelf)), contains('House Blend'));
-
-    final item = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
-    expect(item.lastFinishedDate, DateTime(2026, 10, 20));
-    expect(Freshness.of(item.coffee,
-        roastDate: item.lastRoastDate, finishedDate: item.lastFinishedDate), isNull);
+    expect(await repo.search(home), isEmpty);
+    item = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
+    expect([item.state, item.finishedDate], [BagState.finished, DateTime(2026, 10, 20)]);
 
     await repo.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 1)));
-    expect(_names(await repo.search(shelf)), contains('Kieni AA'));
+    expect(_names(await repo.search(home)), ['Kieni AA']);
+    expect((await repo.search(const CoffeeFilter(query: 'kieni'))).single.state, BagState.unopened);
+  });
+
+  test('At home: one item per coffee and state, with the bags in it', () async {
+    final id = (await repo.search(const CoffeeFilter(query: 'kieni'))).first.coffee.id!;
+    await repo.savePurchase(Purchase(
+        coffeeId: id, date: DateTime(2026, 9, 1), roastDate: DateTime(2026, 8, 30),
+        openedDate: DateTime(2026, 9, 2)));
+    await repo.savePurchase(
+        Purchase(coffeeId: id, date: DateTime(2026, 9, 10), roastDate: DateTime(2026, 9, 8)));
+    await repo.savePurchase(
+        Purchase(coffeeId: id, date: DateTime(2026, 9, 20), roastDate: DateTime(2026, 9, 18)));
+
+    final home = await repo.search(const CoffeeFilter(shelf: ShelfView.atHome));
+    final open = home.singleWhere((i) => i.state == BagState.open);
+    final sealed = home.singleWhere((i) => i.state == BagState.unopened);
+    expect([open.bagCount, open.roastDate], [1, DateTime(2026, 8, 30)]);
+    // The pantry shows the next bag to open: the first bought.
+    expect([sealed.bagCount, sealed.roastDate], [2, DateTime(2026, 9, 8)]);
+
+    // The library shows the coffee once, by its open bag; filters still apply.
+    final lib = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
+    expect([lib.state, lib.roastDate], [BagState.open, DateTime(2026, 8, 30)]);
+    expect(await repo.search(const CoffeeFilter(shelf: ShelfView.atHome, decaf: true)), isEmpty);
   });
 
   test('spent only adds purchases in the selected currency', () async {
@@ -400,7 +426,7 @@ void main() {
         expect(item.purchaseCount, 0);
         expect(item.lastPurchase, isNull);
         expect(item.favoriteRecipe, isNull);
-        expect(item.onShelf, isTrue);
+        expect(item.state, BagState.none);
       }
       expect(r.firstWhere((i) => i.coffee.name == 'House Blend').coffee.origins.length, 2);
     });
@@ -496,17 +522,18 @@ void main() {
           ['Old', 'New']);
     });
 
-    test('the shelf follows the latest bag by date, not the last one logged', () async {
+    test('bags go by date bought, not by the order they were logged', () async {
       final id = await idOf('kieni');
       await repo.savePurchase(Purchase(
           coffeeId: id, date: DateTime(2026, 6), finishedDate: DateTime(2026, 7)));
-      // An older bag logged afterwards does not bring the coffee back.
+      // An older bag logged afterwards, to keep the history, was used up
+      // before the finished one: it does not bring the coffee back home.
       await repo.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 1)));
-      expect(_names(await repo.search(const CoffeeFilter(shelf: ShelfView.onShelf))),
-          ['House Blend', 'Santos Espresso']);
+      expect(await repo.search(const CoffeeFilter(shelf: ShelfView.atHome)), isEmpty);
       final item = (await repo.search(const CoffeeFilter(query: 'kieni'))).single;
       expect(item.purchaseCount, 2);
       expect(item.lastPurchase, DateTime(2026, 6));
+      expect([item.state, item.finishedDate], [BagState.finished, DateTime(2026, 7)]);
     });
   });
 

@@ -100,7 +100,8 @@ class _HomeShell extends StatelessWidget {
           NavigationDestination(
             icon: Icon(Icons.coffee_outlined),
             selectedIcon: Icon(Icons.coffee),
-            label: 'Library',
+            // Not "Library": that is the view of every coffee inside it.
+            label: 'Coffees',
           ),
           NavigationDestination(
             icon: Icon(Icons.menu_book_outlined),

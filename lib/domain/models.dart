@@ -423,12 +423,18 @@ class Purchase {
   DateTime? roastDate;
   DateTime? openedDate;
 
-  /// When the bag was used up. A finished bag leaves "On my shelf" and is no
+  /// When the bag was used up. A finished bag leaves "At home" and is no
   /// longer tracked for freshness.
   DateTime? finishedDate;
   String? notes;
 
   bool get isFinished => finishedDate != null;
+  bool get isOpen => openedDate != null && finishedDate == null;
+
+  /// Bought before [other] (by date, then by the order they were logged).
+  bool boughtBefore(Purchase other) =>
+      date.isBefore(other.date) ||
+      (date == other.date && (id ?? 0) < (other.id ?? 0));
 
   /// Price per kilogram, when both price and weight are known.
   double? get pricePerKg =>
@@ -485,10 +491,64 @@ class RecipeListItem {
   final Coffee coffee;
 }
 
+/// Where a coffee's bag is: open (the fridge), unopened (the pantry),
+/// finished, or no bag logged at all.
+enum BagState {
+  open('Open'),
+  unopened('Unopened'),
+  finished('Finished'),
+  none('No bag logged');
+
+  const BagState(this.label);
+  final String label;
+
+  bool get atHome => this == open || this == unopened;
+}
+
+/// The bags of one coffee still at home: not finished, and not bought before
+/// a bag that is (bags are used in the order they were bought, so an older
+/// bag logged later only to keep the history does not come back home).
+/// The same rule as `atHomeBag` in the repository's queries.
+List<Purchase> bagsAtHome(List<Purchase> purchases) => [
+      for (final p in purchases)
+        if (!p.isFinished && !purchases.any((q) => q.isFinished && p.boughtBefore(q))) p,
+    ];
+
+/// The bag a coffee's freshness and actions are about: the open one (the last
+/// opened, if several), else the first bought still sealed, else the last
+/// finished. Null without purchases.
+Purchase? currentBag(List<Purchase> purchases) {
+  if (purchases.isEmpty) return null;
+  final home = bagsAtHome(purchases);
+  final open = home.where((p) => p.openedDate != null).toList()
+    ..sort((a, b) => b.openedDate!.compareTo(a.openedDate!));
+  if (open.isNotEmpty) return open.first;
+  final sealed = [...home]..sort((a, b) => a.boughtBefore(b) ? -1 : 1);
+  if (sealed.isNotEmpty) return sealed.first;
+  return ([...purchases]..sort((a, b) => a.boughtBefore(b) ? 1 : -1)).first;
+}
+
+/// State of [bag], as returned by [currentBag] (it treats bags bought before a
+/// finished one as finished too).
+BagState bagStateOf(Purchase? bag, List<Purchase> purchases) {
+  if (bag == null) return BagState.none;
+  if (!bagsAtHome(purchases).contains(bag)) return BagState.finished;
+  return bag.openedDate != null ? BagState.open : BagState.unopened;
+}
+
 /// A coffee as shown in the library list.
+///
+/// In "At home" there is one item per coffee and state: a coffee with an open
+/// bag and a sealed one shows once under Open and once under Unopened, and
+/// [bagCount] says how many bags of it are in that state.
 class CoffeeListItem {
   CoffeeListItem(this.coffee, this.lastPurchase, this.purchaseCount,
-      {this.favoriteRecipe, this.lastRoastDate, this.lastOpenedDate, this.lastFinishedDate});
+      {this.favoriteRecipe,
+      this.roastDate,
+      this.openedDate,
+      this.finishedDate,
+      this.state = BagState.none,
+      this.bagCount = 0});
   final Coffee coffee;
   final DateTime? lastPurchase;
   final int purchaseCount;
@@ -496,11 +556,13 @@ class CoffeeListItem {
   /// "Equipment · Drink" of the recipe marked as favourite, if any.
   final String? favoriteRecipe;
 
-  /// Roast / opening dates of the most recent purchase (for freshness).
-  final DateTime? lastRoastDate;
-  final DateTime? lastOpenedDate;
-  final DateTime? lastFinishedDate;
+  /// Dates of the bag this item is about (see [currentBag]), for freshness.
+  final DateTime? roastDate;
+  final DateTime? openedDate;
+  final DateTime? finishedDate;
 
-  /// Still have it: no purchase logged yet, or the latest bag isn't finished.
-  bool get onShelf => lastFinishedDate == null;
+  final BagState state;
+
+  /// Bags of this coffee in [state] (0 for [BagState.none]).
+  final int bagCount;
 }

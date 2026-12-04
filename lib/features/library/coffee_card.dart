@@ -15,8 +15,18 @@ class CoffeeCard extends ConsumerWidget {
     this.selected,
     this.onTap,
     this.onLongPress,
+    this.showState = true,
+    this.hero = true,
   });
+
+  /// Flies the photo to the coffee's page. Off for the second card of a coffee
+  /// shown twice (open and unopened), as a hero tag must be unique.
+  final bool hero;
   final CoffeeListItem item;
+
+  /// Says where the bag is (Open, Unopened, Finished…). Off under the At home
+  /// sections, whose headers already say it.
+  final bool showState;
 
   /// Non-null while picking coffees to compare: shows a check mark.
   final bool? selected;
@@ -26,10 +36,9 @@ class CoffeeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = item.coffee;
-    final freshness = Freshness.of(c,
-        roastDate: item.lastRoastDate,
-        openedDate: item.lastOpenedDate,
-        finishedDate: item.lastFinishedDate);
+    final freshness = item.state.atHome
+        ? Freshness.of(c, roastDate: item.roastDate, openedDate: item.openedDate)
+        : null;
     final t = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final notes = c.roasterNotes.isNotEmpty ? c.roasterNotes : c.flavorTags;
@@ -50,7 +59,10 @@ class CoffeeCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Stack(children: [
-                Hero(tag: 'coffee-thumb-${c.id}', child: CoffeeThumb(coffee: c, size: 76)),
+                if (hero)
+                  Hero(tag: 'coffee-thumb-${c.id}', child: CoffeeThumb(coffee: c, size: 76))
+                else
+                  CoffeeThumb(coffee: c, size: 76),
                 if (selected != null)
                   Positioned(
                     top: 4,
@@ -82,10 +94,20 @@ class CoffeeCard extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(c.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: c.name),
+                        // Several bags of it in this section.
+                        if (!showState && item.bagCount > 1)
+                          TextSpan(
+                            text: '  ×${item.bagCount}',
+                            style: t.labelLarge?.copyWith(color: scheme.outline),
+                          ),
+                      ]),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 4),
                     OriginFlags(origins: c.origins),
                     if (notes.isNotEmpty) ...[
@@ -97,13 +119,9 @@ class CoffeeCard extends ConsumerWidget {
                         style: t.bodySmall?.copyWith(fontStyle: FontStyle.italic),
                       ),
                     ],
-                    if (freshness != null) ...[
+                    if (showState || freshness != null) ...[
                       const SizedBox(height: 4),
-                      FreshnessBadge(freshness: freshness),
-                    ] else if (item.lastFinishedDate != null) ...[
-                      const SizedBox(height: 4),
-                      Text('Finished ${DateFormat.MMMd().format(item.lastFinishedDate!)}',
-                          style: t.labelMedium?.copyWith(color: scheme.outline)),
+                      _BagLine(item: item, freshness: freshness, showState: showState),
                     ],
                     if (item.favoriteRecipe != null) ...[
                       const SizedBox(height: 4),
@@ -152,5 +170,34 @@ class CoffeeCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Where the bag is and how fresh: "Open · At its best · day 12",
+/// "Unopened", "Finished Oct 12", "No bag logged".
+class _BagLine extends StatelessWidget {
+  const _BagLine({required this.item, required this.freshness, required this.showState});
+  final CoffeeListItem item;
+  final Freshness? freshness;
+  final bool showState;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context)
+        .textTheme
+        .labelMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.outline);
+    final f = freshness;
+    if (!showState) return f == null ? const SizedBox.shrink() : FreshnessBadge(freshness: f);
+    final state = switch (item.state) {
+      BagState.finished when item.finishedDate != null =>
+        'Finished ${DateFormat.MMMd().format(item.finishedDate!)}',
+      final s => s.label,
+    };
+    if (f == null) return Text(state, style: style);
+    return Row(children: [
+      Text('$state · ', style: style),
+      Flexible(child: FreshnessBadge(freshness: f)),
+    ]);
   }
 }

@@ -290,13 +290,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(
-                      value: ShelfView.onShelf,
-                      icon: Icon(Icons.inventory_2_outlined),
-                      label: Text('On my shelf')),
+                      value: ShelfView.atHome,
+                      icon: Icon(Icons.kitchen_outlined),
+                      label: Text('At home')),
                   ButtonSegment(
-                      value: ShelfView.all,
-                      icon: Icon(Icons.history),
-                      label: Text('All coffees')),
+                      value: ShelfView.library,
+                      icon: Icon(Icons.local_library_outlined),
+                      label: Text('Library')),
                 ],
                 selected: {filter.shelf},
                 onSelectionChanged: (v) => notifier.update(filter.copyWith(shelf: v.first)),
@@ -309,16 +309,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               if (items.isEmpty) {
                 final narrowed =
                     filter.query.isNotEmpty || filter.activeCount > 0;
-                final shelfOnly = filter.shelf == ShelfView.onShelf;
+                final atHome = filter.shelf == ShelfView.atHome;
                 return [
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: (!narrowed && shelfOnly && (ref.watch(statsProvider).value?.coffeeCount ?? 0) > 0)
+                    child: (!narrowed && atHome && (ref.watch(statsProvider).value?.coffeeCount ?? 0) > 0)
                         ? EmptyState(
-                            icon: Icons.inventory_2_outlined,
-                            title: 'Your shelf is empty',
-                            message: 'Every bag you logged is finished. Add a new one, or look '
-                                'at all the coffees you have had.',
+                            icon: Icons.kitchen_outlined,
+                            title: 'Nothing at home',
+                            message: 'No bag is open or waiting to be opened. Add a new one, '
+                                'or look through every coffee you have had.',
                             action: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
                               FilledButton.icon(
                                 onPressed: () => showAddCoffeeSheet(context),
@@ -327,8 +327,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               ),
                               OutlinedButton(
                                 onPressed: () =>
-                                    notifier.update(filter.copyWith(shelf: ShelfView.all)),
-                                child: const Text('Show all coffees'),
+                                    notifier.update(filter.copyWith(shelf: ShelfView.library)),
+                                child: const Text('Open library'),
                               ),
                             ]),
                           )
@@ -359,6 +359,58 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ];
               }
+              Widget card(CoffeeListItem item, {bool showState = true, bool hero = true}) {
+                final id = item.coffee.id!;
+                return CoffeeCard(
+                  item: item,
+                  showState: showState,
+                  hero: hero,
+                  selected: compare?.contains(id),
+                  onTap: compare == null ? null : () => _toggleCompare(id),
+                  onLongPress: compare == null ? null : () => _toggleCompare(id),
+                );
+              }
+
+              Widget list(List<Widget> cards, {double bottom = 0}) => SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 4, 16, bottom),
+                    sliver: SliverList.separated(
+                      itemCount: cards.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (_, i) => cards[i],
+                    ),
+                  );
+
+              final atHome = filter.shelf == ShelfView.atHome;
+              final List<Widget> body;
+              if (atHome) {
+                // The fridge first, then the pantry, each in the chosen order.
+                final open = [for (final i in items) if (i.state == BagState.open) i];
+                final sealed = [for (final i in items) if (i.state == BagState.unopened) i];
+                final openIds = {for (final i in open) i.coffee.id};
+                Widget section(String title, List<CoffeeListItem> its, {required bool last}) =>
+                    SliverMainAxisGroup(slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: SectionLabel(
+                              '$title · ${its.fold<int>(0, (n, i) => n + i.bagCount)}'),
+                        ),
+                      ),
+                      list([
+                        for (final i in its)
+                          card(i,
+                              showState: false,
+                              hero: i.state == BagState.open || !openIds.contains(i.coffee.id)),
+                      ], bottom: last ? 96 : 0),
+                    ]);
+                body = [
+                  if (open.isNotEmpty) section('Open', open, last: sealed.isEmpty),
+                  if (sealed.isNotEmpty) section('Unopened', sealed, last: true),
+                ];
+              } else {
+                body = [list([for (final i in items) card(i)], bottom: 96)];
+              }
+              final bags = items.fold<int>(0, (n, i) => n + i.bagCount);
               return [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
@@ -366,7 +418,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     child: Row(
                       children: [
                         Text(
-                          plural(items.length, 'coffee'),
+                          atHome ? plural(bags, 'bag') : plural(items.length, 'coffee'),
                           style: Theme.of(context)
                               .textTheme
                               .labelLarge
@@ -391,22 +443,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  sliver: SliverList.separated(
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) {
-                      final id = items[i].coffee.id!;
-                      return CoffeeCard(
-                        item: items[i],
-                        selected: compare?.contains(id),
-                        onTap: compare == null ? null : () => _toggleCompare(id),
-                        onLongPress: compare == null ? null : () => _toggleCompare(id),
-                      );
-                    },
-                  ),
-                ),
+                ...body,
               ];
             },
             loading: () => [

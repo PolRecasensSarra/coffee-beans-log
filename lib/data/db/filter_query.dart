@@ -11,6 +11,14 @@ class SqlClause {
 
 String _placeholders(int n) => List.filled(n, '?').join(', ');
 
+/// True when purchase [p] (a table alias) is still at home: not finished, and
+/// not bought before a finished bag of the same coffee (bags are used in the
+/// order they were bought). The same rule as `bagsAtHome` in the domain.
+String atHomeBag(String p) => '($p.finished_date IS NULL AND NOT EXISTS ('
+    'SELECT 1 FROM purchases q WHERE q.coffee_id = $p.coffee_id '
+    'AND q.finished_date IS NOT NULL '
+    'AND (q.date > $p.date OR (q.date = $p.date AND q.id > $p.id))))';
+
 /// Translates a [CoffeeFilter] into SQL over the `coffees c` table.
 SqlClause buildFilterClause(CoffeeFilter f) {
   final conds = <String>[];
@@ -135,11 +143,8 @@ SqlClause buildFilterClause(CoffeeFilter f) {
     conds.add('c.composition = ?');
     args.add(f.composition!.name);
   }
-  if (f.shelf == ShelfView.onShelf) {
-    // No purchase logged yet, or the latest bag is not finished.
-    conds.add('(SELECT p.finished_date FROM purchases p WHERE p.coffee_id = c.id '
-        'ORDER BY p.date DESC, p.id DESC LIMIT 1) IS NULL');
-  }
+  // The shelf (At home / Library) is not a condition here: the repository
+  // builds a different query for each.
   if (f.favoritesOnly) conds.add('c.is_favorite = 1');
   if (f.wouldBuyAgainOnly) conds.add('c.would_buy_again = 1');
 

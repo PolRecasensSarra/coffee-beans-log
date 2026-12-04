@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'enums.dart';
 import 'models.dart';
 
-/// Freshness of a coffee's latest bag.
-Freshness? freshnessOfLatest(CoffeeDetail d) {
-  if (d.purchases.isEmpty) return null;
-  final p = d.purchases.first;
-  return Freshness.of(d.coffee,
-      roastDate: p.roastDate, openedDate: p.openedDate, finishedDate: p.finishedDate);
+/// Freshness of a coffee's current bag (see [currentBag]): null without one,
+/// or when no bag is left at home.
+Freshness? freshnessOfCurrent(CoffeeDetail d) {
+  final p = currentBag(d.purchases);
+  if (p == null || bagStateOf(p, d.purchases) == BagState.finished) return null;
+  return Freshness.of(d.coffee, roastDate: p.roastDate, openedDate: p.openedDate);
 }
 
 /// Where a bag is in its life, from the roast date (and opening date).
