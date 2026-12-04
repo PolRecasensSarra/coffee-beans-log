@@ -308,7 +308,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
 
   List<Widget> _originFields(Coffee c, TextTheme t, ColorScheme scheme) {
     final n = c.origins.length;
-    final hint = t.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return [
       Labeled(
         label: 'Composition',
@@ -346,11 +345,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
         ),
         OriginDetailFields(controllers: _parts.single),
       ] else ...[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text('Each origin keeps its own region, farm, altitude and variety. '
-              'Two farms of the same country are two origins.', style: hint),
-        ),
         for (var i = 0; i < n; i++)
           OriginComponentCard(
             key: ObjectKey(_parts[i]),
@@ -374,12 +368,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
           },
         ),
       ],
-      if (n == 1 && c.composition == Composition.blend)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text('Add each part of the blend as its own origin, '
-              'even when they come from the same country.', style: hint),
-        ),
       if (n > 0)
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
