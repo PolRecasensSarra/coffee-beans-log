@@ -55,30 +55,32 @@ Future<void> keepOnlyDrinkVolumes(DatabaseExecutor db) async {
   }
 }
 
-/// v5 → v6: farm, altitude and varieties move from the coffee to its first
-/// origin (unless that origin already has its own). Coffees without any
-/// origin keep them on the coffee. Also run after restoring a backup, so
-/// older backups end up in the same shape. Safe to run more than once.
+/// v5 → v7: farm, altitude, varieties and harvest move from the coffee to
+/// its first origin. Each value fills the origin only where it has none of
+/// its own (altitude as a min–max pair). Coffees without any origin keep
+/// them on the coffee. Also run after restoring a backup, so older backups
+/// end up in the same shape. Safe to run more than once.
 Future<void> moveOriginDetails(DatabaseExecutor db) async {
-  final rows = await db.rawQuery(
-      'SELECT c.id, c.producer, c.altitude_min, c.altitude_max, c.varieties, '
-      '(SELECT o.id FROM coffee_origins o WHERE o.coffee_id = c.id '
-      'ORDER BY o.position, o.id LIMIT 1) AS first_origin '
-      'FROM coffees c '
-      'WHERE (c.producer IS NOT NULL OR c.altitude_min IS NOT NULL '
-      'OR c.altitude_max IS NOT NULL OR c.varieties IS NOT NULL) '
+  const fields = ['producer', 'altitude_min', 'altitude_max', 'varieties', 'harvest'];
+  final coffees = await db.rawQuery(
+      'SELECT c.id, ${fields.map((f) => 'c.$f').join(', ')} FROM coffees c '
+      'WHERE (${fields.map((f) => 'c.$f IS NOT NULL').join(' OR ')}) '
       'AND EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id)');
-  for (final r in rows) {
-    await db.rawUpdate(
-        'UPDATE coffee_origins SET producer = ?, altitude_min = ?, altitude_max = ?, '
-        'varieties = ? WHERE id = ? AND producer IS NULL AND altitude_min IS NULL '
-        'AND altitude_max IS NULL AND varieties IS NULL',
-        [r['producer'], r['altitude_min'], r['altitude_max'], r['varieties'], r['first_origin']]);
-    await db.update(
-        'coffees',
-        {'producer': null, 'altitude_min': null, 'altitude_max': null, 'varieties': null},
-        where: 'id = ?',
-        whereArgs: [r['id']]);
+  for (final c in coffees) {
+    final origin = (await db.query('coffee_origins',
+            where: 'coffee_id = ?', whereArgs: [c['id']], orderBy: 'position, id', limit: 1))
+        .single;
+    final noAltitude = origin['altitude_min'] == null && origin['altitude_max'] == null;
+    final update = <String, Object?>{
+      for (final f in ['producer', 'varieties', 'harvest'])
+        if (origin[f] == null && c[f] != null) f: c[f],
+      if (noAltitude) ...{'altitude_min': c['altitude_min'], 'altitude_max': c['altitude_max']},
+    };
+    if (update.isNotEmpty) {
+      await db.update('coffee_origins', update, where: 'id = ?', whereArgs: [origin['id']]);
+    }
+    await db.update('coffees', {for (final f in fields) f: null},
+        where: 'id = ?', whereArgs: [c['id']]);
   }
 }
 

@@ -39,7 +39,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   final _roaster = TextEditingController();
   final _barcode = TextEditingController();
   final _sca = TextEditingController();
-  final _harvest = TextEditingController();
   final _arabica = TextEditingController();
   final _aromaNotes = TextEditingController();
   final _flavorNotes = TextEditingController();
@@ -85,7 +84,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     _roaster.text = s(c.roaster);
     _barcode.text = s(c.barcode);
     _sca.text = c.scaScore == null ? '' : c.scaScore!.toString();
-    _harvest.text = s(c.harvest);
     _arabica.text = s(c.arabicaPercent);
     _aromaNotes.text = s(c.aromaNotes);
     _flavorNotes.text = s(c.flavorNotes);
@@ -116,7 +114,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       for (final p in [..._parts, _loose]) [for (final t in p.all) t.text],
       for (final t in [
         _name, _roaster, _barcode, _sca,
-        _harvest, _arabica, _aromaNotes, _flavorNotes, _personal,
+        _arabica, _aromaNotes, _flavorNotes, _personal,
       ])
         t.text,
     ]);
@@ -126,7 +124,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   void dispose() {
     for (final c in [
       _name, _roaster, _barcode, _sca,
-      _harvest, _arabica, _aromaNotes, _flavorNotes, _personal,
+      _arabica, _aromaNotes, _flavorNotes, _personal,
     ]) {
       c.dispose();
     }
@@ -227,7 +225,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       ..roaster = _text(_roaster)
       ..barcode = _text(_barcode)
       ..scaScore = _double(_sca)
-      ..harvest = _text(_harvest)
       ..arabicaPercent = _int(_arabica)
       ..aromaNotes = _text(_aromaNotes)
       ..flavorNotes = _text(_flavorNotes)
@@ -489,13 +486,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
             // ------------------------------------------------------ origin
             FormSection(title: 'Origin', icon: Icons.public, children: [
               ..._originFields(c, t, scheme),
-              Labeled(
-                label: 'Harvest',
-                child: TextField(
-                  controller: _harvest,
-                  decoration: const InputDecoration(hintText: '2025'),
-                ),
-              ),
             ]),
 
             // ------------------------------------------------ roast & profile

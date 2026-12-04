@@ -164,7 +164,7 @@ void main() {
             Map<String, Object?> coffee(int id, String name) => {
                   'id': id, 'name': name, 'form': 'wholeBean', 'composition': 'singleOrigin',
                   'producer': 'Farm $id', 'altitude_min': 1700, 'altitude_max': 1900,
-                  'varieties': 'Caturra', 'created_at': 0, 'updated_at': 0,
+                  'varieties': 'Caturra', 'harvest': '2025', 'created_at': 0, 'updated_at': 0,
                 };
             await db.insert('coffees', coffee(1, 'Single'));
             await db.insert('coffees', coffee(2, 'Blend')..['composition'] = 'blend');
@@ -183,8 +183,8 @@ void main() {
     final single = (await repo.getCoffee(1))!;
     expect(single.producer, isNull);
     final o = single.origins.single;
-    expect([o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties],
-        ['Huila', 'Farm 1', 1700, 1900, 'Caturra']);
+    expect([o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest],
+        ['Huila', 'Farm 1', 1700, 1900, 'Caturra', '2025']);
 
     final blend = (await repo.getCoffee(2))!;
     expect(blend.origins.map((o) => o.countryCode), ['BR', 'ET']);
@@ -192,12 +192,53 @@ void main() {
     expect(blend.origins.last.hasDetails, isFalse);
 
     final unknown = (await repo.getCoffee(3))!;
-    expect([unknown.producer, unknown.altitudeMin, unknown.varieties], ['Farm 3', 1700, 'Caturra']);
+    expect([unknown.producer, unknown.altitudeMin, unknown.varieties, unknown.harvest],
+        ['Farm 3', 1700, 'Caturra', '2025']);
     expect(unknown.origins, isEmpty);
 
     // Running it again changes nothing.
     await moveOriginDetails(repo.db);
     expect((await repo.getCoffee(2))!.origins.last.hasDetails, isFalse);
+  });
+
+  test('v6 databases upgrade: the harvest joins the details already on the origin', () async {
+    final path = tempDbPath('v6');
+    final v6 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 6,
+          onCreate: (db, _) async {
+            await AppDatabase.createCoreTables(db);
+            await AppDatabase.createEquipmentTables(db);
+            // coffee_origins as it was in v6 (no harvest).
+            await db.execute('DROP TABLE coffee_origins');
+            await db.execute('''CREATE TABLE coffee_origins (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
+              country_code TEXT NOT NULL, region TEXT, producer TEXT, altitude_min INTEGER,
+              altitude_max INTEGER, varieties TEXT, percent INTEGER,
+              position INTEGER NOT NULL DEFAULT 0)''');
+            await db.insert('coffees', {
+              'id': 1, 'name': 'Duo', 'form': 'wholeBean', 'composition': 'blend',
+              'harvest': '2025', 'created_at': 0, 'updated_at': 0,
+            });
+            await db.insert('coffee_origins', {
+              'coffee_id': 1, 'country_code': 'CO', 'producer': 'El Paraíso',
+              'altitude_min': 1800, 'altitude_max': 1800, 'percent': 60, 'position': 0,
+            });
+            await db.insert('coffee_origins',
+                {'coffee_id': 1, 'country_code': 'ET', 'producer': 'Hambela', 'position': 1});
+          },
+        ));
+    await v6.close();
+
+    final repo = await _upgrade(path);
+    expect(await repo.db.getVersion(), AppDatabase.schemaVersion);
+    final c = (await repo.getCoffee(1))!;
+    expect(c.harvest, isNull);
+    final first = c.origins.first;
+    expect([first.producer, first.altitudeMin, first.percent, first.harvest],
+        ['El Paraíso', 1800, 60, '2025']);
+    expect(c.origins.last.harvest, isNull);
   });
 
   group('legacy brew settings', () {

@@ -31,6 +31,7 @@ class Origin {
     this.altitudeMin,
     this.altitudeMax,
     this.varieties,
+    this.harvest,
     this.percent,
   });
 
@@ -41,11 +42,18 @@ class Origin {
   int? altitudeMax;
   String? varieties;
 
+  /// Harvest or crop year of this part, as the roaster gives it ("2024/25").
+  String? harvest;
+
   /// Share of the blend, 1..100. Optional.
   int? percent;
 
   bool get hasDetails =>
-      producer != null || altitudeMin != null || altitudeMax != null || varieties != null;
+      producer != null ||
+      altitudeMin != null ||
+      altitudeMax != null ||
+      varieties != null ||
+      harvest != null;
 
   String? get altitudeLabel => formatAltitude(altitudeMin, altitudeMax);
 
@@ -56,6 +64,7 @@ class Origin {
         altitudeMin: altitudeMin,
         altitudeMax: altitudeMax,
         varieties: varieties,
+        harvest: harvest,
         percent: percent,
       );
 
@@ -67,6 +76,7 @@ class Origin {
         'altitude_min': altitudeMin,
         'altitude_max': altitudeMax,
         'varieties': varieties,
+        'harvest': harvest,
         'percent': percent,
         'position': position,
       };
@@ -78,6 +88,7 @@ class Origin {
         altitudeMin: _toInt(r['altitude_min']),
         altitudeMax: _toInt(r['altitude_max']),
         varieties: r['varieties'] as String?,
+        harvest: r['harvest'] as String?,
         percent: _toInt(r['percent']),
       );
 }
@@ -226,24 +237,28 @@ class Coffee {
 
   String? get producerLabel => _joined((o) => o.producer, producer);
   String? get varietiesLabel => _joined((o) => o.varieties, varieties);
+  String? get harvestLabel => _joined((o) => o.harvest, harvest);
 
-  /// Moves coffee-level farm/altitude/varieties onto the first origin, when
-  /// there is one and it has none of its own. Used by the edit form so the
-  /// values end up on the component they belong to.
+  /// Moves coffee-level farm/altitude/varieties/harvest onto the first
+  /// origin, where it has none of its own, and clears them on the coffee.
+  /// Used by the edit form so the values end up on the origin they belong to.
   void moveDetailsToOrigins() {
     if (origins.isEmpty) return;
     final first = origins.first;
-    if (!first.hasDetails) {
+    first
+      ..producer ??= producer
+      ..varieties ??= varieties
+      ..harvest ??= harvest;
+    if (first.altitudeMin == null && first.altitudeMax == null) {
       first
-        ..producer = producer
         ..altitudeMin = altitudeMin
-        ..altitudeMax = altitudeMax
-        ..varieties = varieties;
+        ..altitudeMax = altitudeMax;
     }
     producer = null;
     altitudeMin = null;
     altitudeMax = null;
     varieties = null;
+    harvest = null;
   }
 
   Map<String, Object?> toRow() => {

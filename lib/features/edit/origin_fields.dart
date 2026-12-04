@@ -11,13 +11,13 @@ class OriginControllers {
 
   OriginControllers.fromOrigin(Origin o) {
     region.text = o.region ?? '';
-    _fill(o.producer, o.altitudeMin, o.altitudeMax, o.varieties);
+    _fill(o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest);
     percent.text = o.percent?.toString() ?? '';
   }
 
   /// The coffee-level values, used while the coffee has no origin.
   OriginControllers.fromCoffee(Coffee c) {
-    _fill(c.producer, c.altitudeMin, c.altitudeMax, c.varieties);
+    _fill(c.producer, c.altitudeMin, c.altitudeMax, c.varieties, c.harvest);
   }
 
   final region = TextEditingController();
@@ -25,16 +25,18 @@ class OriginControllers {
   final altMin = TextEditingController();
   final altMax = TextEditingController();
   final varieties = TextEditingController();
+  final harvest = TextEditingController();
   final percent = TextEditingController();
 
   List<TextEditingController> get all =>
-      [region, producer, altMin, altMax, varieties, percent];
+      [region, producer, altMin, altMax, varieties, harvest, percent];
 
-  void _fill(String? p, int? min, int? max, String? v) {
+  void _fill(String? p, int? min, int? max, String? v, String? h) {
     producer.text = p ?? '';
     altMin.text = min?.toString() ?? '';
     altMax.text = max?.toString() ?? '';
     varieties.text = v ?? '';
+    harvest.text = h ?? '';
   }
 
   static String? _text(TextEditingController c) =>
@@ -57,6 +59,7 @@ class OriginControllers {
       ..altitudeMin = min
       ..altitudeMax = max
       ..varieties = _text(varieties)
+      ..harvest = _text(harvest)
       ..percent = percentValue;
   }
 
@@ -66,7 +69,8 @@ class OriginControllers {
       ..producer = _text(producer)
       ..altitudeMin = min
       ..altitudeMax = max
-      ..varieties = _text(varieties);
+      ..varieties = _text(varieties)
+      ..harvest = _text(harvest);
   }
 
   void dispose() {
@@ -92,7 +96,8 @@ InputDecoration rangeDecoration(BuildContext context, String prefix, String exam
       prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
     );
 
-/// Region, farm, altitude, variety and (for blends) share of one component.
+/// Region, farm, altitude, variety, harvest and (for blends) share of one
+/// component.
 class OriginDetailFields extends StatelessWidget {
   const OriginDetailFields({
     super.key,
@@ -153,6 +158,13 @@ class OriginDetailFields extends StatelessWidget {
           controller: f.varieties,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(hintText: 'Bourbon, Caturra'),
+        ),
+      ),
+      Labeled(
+        label: 'Harvest',
+        child: TextField(
+          controller: f.harvest,
+          decoration: const InputDecoration(hintText: '2024/25'),
         ),
       ),
       if (showPercent)

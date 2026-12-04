@@ -10,7 +10,8 @@ class AppDatabase {
   /// v4: purchases can be marked as finished.
   /// v5: drinks on equipment keep only their volume (ml).
   /// v6: farm, altitude, varieties and blend share per origin.
-  static const int schemaVersion = 6;
+  /// v7: harvest per origin.
+  static const int schemaVersion = 7;
   static const String fileName = 'remembrew.db';
 
   /// [legacyGrindMax] is the grinder range the user had configured in v1;
@@ -39,7 +40,7 @@ class AppDatabase {
             await _addColumnIfMissing(db, 'purchases', 'finished_date', 'INTEGER');
           }
           if (from < 5) await keepOnlyDrinkVolumes(db);
-          if (from < 6) {
+          if (from < 7) {
             for (final (col, type) in originDetailColumns) {
               await _addColumnIfMissing(db, 'coffee_origins', col, type);
             }
@@ -104,6 +105,7 @@ class AppDatabase {
         altitude_min INTEGER,
         altitude_max INTEGER,
         varieties TEXT,
+        harvest TEXT,
         percent INTEGER,
         position INTEGER NOT NULL DEFAULT 0
       )''');
@@ -127,12 +129,13 @@ class AppDatabase {
     await batch.commit(noResult: true);
   }
 
-  /// Columns added to `coffee_origins` in v6.
+  /// Columns added to `coffee_origins` in v6 (harvest in v7).
   static const originDetailColumns = [
     ('producer', 'TEXT'),
     ('altitude_min', 'INTEGER'),
     ('altitude_max', 'INTEGER'),
     ('varieties', 'TEXT'),
+    ('harvest', 'TEXT'),
     ('percent', 'INTEGER'),
   ];
 

@@ -426,7 +426,7 @@ class _SpecGrid extends StatelessWidget {
       (Icons.water_drop_outlined, 'Process', c.process?.label),
       if (!perComponent) (Icons.eco_outlined, 'Variety', c.varietiesLabel),
       if (!perComponent) (Icons.agriculture_outlined, 'Producer', c.producerLabel),
-      (Icons.event_outlined, 'Harvest', c.harvest),
+      if (!perComponent) (Icons.event_outlined, 'Harvest', c.harvestLabel),
       (
         Icons.percent,
         'Arabica',
@@ -498,7 +498,7 @@ class _SpecGrid extends StatelessWidget {
 }
 
 /// One component of a blend: country and region, then farm, altitude,
-/// varieties and share when known.
+/// varieties, harvest and share when known.
 class _OriginComponentTile extends StatelessWidget {
   const _OriginComponentTile({required this.origin});
   final Origin origin;
@@ -516,6 +516,7 @@ class _OriginComponentTile extends StatelessWidget {
       if ((o.producer ?? '').isNotEmpty) (Icons.agriculture_outlined, o.producer!),
       if (o.altitudeLabel != null) (Icons.landscape_outlined, o.altitudeLabel!),
       if ((o.varieties ?? '').isNotEmpty) (Icons.eco_outlined, o.varieties!),
+      if ((o.harvest ?? '').isNotEmpty) (Icons.event_outlined, o.harvest!),
     ];
     return Card(
       child: Padding(
