@@ -198,7 +198,7 @@ class _CoffeeContext extends StatelessWidget {
         .join(', ');
     final traits = [
       if (c.roastLevel != null) '${c.roastLevel!.label} roast',
-      if (c.process != null) c.process!.label,
+      ?c.processLabel,
     ].join(' · ');
 
     // Freshness: roast date of the most recent purchase that has one.

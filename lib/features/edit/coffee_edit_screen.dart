@@ -51,9 +51,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
   /// the first origin when one is added.
   OriginControllers _loose = OriginControllers();
 
-  /// Components added in this session start unfolded.
-  final Set<OriginControllers> _unfolded = {};
-
   String? _originalPhoto;
 
   /// Photos copied into app storage while this form is open. Any that do
@@ -111,7 +108,7 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     return jsonEncode([
       row,
       [for (final o in c.origins) o.countryCode],
-      for (final p in [..._parts, _loose]) [for (final t in p.all) t.text],
+      for (final p in [..._parts, _loose]) p.snapshot,
       for (final t in [
         _name, _roaster, _barcode, _sca,
         _arabica, _aromaNotes, _flavorNotes, _personal,
@@ -265,29 +262,29 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     }
   }
 
+  /// Adds an origin. In a blend the new component opens straight away so
+  /// its details can be filled in.
   Future<void> _addOrigin(Coffee c) async {
     final code = await pickCountry(context);
     if (code == null || !mounted) return;
+    final origin = Origin(countryCode: code);
     setState(() {
-      c.origins.add(Origin(countryCode: code));
+      c.origins.add(origin);
       if (_parts.isEmpty) {
         // The farm/altitude typed so far belong to this first origin.
         _parts.add(_loose);
         _loose = OriginControllers();
       } else {
-        final part = OriginControllers();
-        _parts.add(part);
-        _unfolded.add(part);
+        _parts.add(OriginControllers());
       }
-      if (c.origins.length > 1) c.composition = Composition.blend;
     });
+    if (c.composition == Composition.blend) await _editComponent(c, c.origins.length - 1);
   }
 
   void _removeOrigin(Coffee c, int i) {
     setState(() {
       c.origins.removeAt(i);
       final removed = _parts.removeAt(i);
-      _unfolded.remove(removed);
       if (_parts.isEmpty) {
         // Keep what was typed: it stays on the coffee.
         _loose.dispose();
@@ -298,23 +295,42 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
     });
   }
 
-  Future<void> _changeCountry(Coffee c, int i) async {
+  Future<String?> _changeCountry(Coffee c, int i) async {
     final code = await pickCountry(context);
     if (code != null && mounted) setState(() => c.origins[i].countryCode = code);
+    return code;
   }
 
-  List<Widget> _originFields(Coffee c, TextTheme t, ColorScheme scheme) {
+  Future<void> _editComponent(Coffee c, int i) async {
+    final origin = c.origins[i];
+    final result = await showOriginComponentSheet(
+      context,
+      origin: origin,
+      controllers: _parts[i],
+      onChangeCountry: () => _changeCountry(c, c.origins.indexOf(origin)),
+    );
+    if (!mounted) return;
+    final index = c.origins.indexOf(origin);
+    if (result == ComponentSheetResult.remove && index >= 0) {
+      _removeOrigin(c, index);
+    } else {
+      setState(() {}); // the row shows what was typed in the sheet
+    }
+  }
+
+  List<Widget> _compositionFields(Coffee c, TextTheme t, ColorScheme scheme) {
     final n = c.origins.length;
+    final blend = c.composition == Composition.blend;
     return [
       Labeled(
-        label: 'Composition',
+        label: 'Type',
         child: SegmentedButton<Composition>(
           segments: [
             for (final v in Composition.values)
               ButtonSegment(
                 value: v,
                 label: Text(v.label),
-                // Several origins can only be a blend.
+                // Several components can only be a blend.
                 enabled: !(v == Composition.singleOrigin && n > 1),
               ),
           ],
@@ -322,13 +338,13 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
           onSelectionChanged: (s) => setState(() => c.composition = s.first),
         ),
       ),
-      if (n == 0) ...[
+      if (!blend && n == 0) ...[
         Labeled(
           label: 'Country',
           child: PickerField(placeholder: 'Choose a country', onTap: () => _addOrigin(c)),
         ),
         OriginDetailFields(controllers: _loose, showRegion: false),
-      ] else if (n == 1) ...[
+      ] else if (!blend) ...[
         Labeled(
           label: 'Country',
           trailing: InkWell(
@@ -342,38 +358,38 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
         ),
         OriginDetailFields(controllers: _parts.single),
       ] else ...[
+        if (n == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text('No components yet.',
+                style: t.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+          ),
         for (var i = 0; i < n; i++)
-          OriginComponentCard(
+          OriginComponentRow(
             key: ObjectKey(_parts[i]),
             origin: c.origins[i],
             controllers: _parts[i],
-            initiallyExpanded: _unfolded.contains(_parts[i]),
-            onChangeCountry: () => _changeCountry(c, i),
-            onRemove: () => _removeOrigin(c, i),
+            onTap: () => _editComponent(c, i),
           ),
-        ListenableBuilder(
-          listenable: Listenable.merge([for (final p in _parts) p.percent]),
-          builder: (context, _) {
-            final shares = _parts.map((p) => p.percentValue).whereType<int>();
-            final total = shares.fold(0, (a, b) => a + b);
-            if (shares.isEmpty || total == 100) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text('Shares add up to $total% (not 100%).',
-                  style: t.bodySmall?.copyWith(color: scheme.error)),
-            );
-          },
-        ),
-      ],
-      if (n > 0)
+        Builder(builder: (context) {
+          final shares = _parts.map((p) => p.percentValue).whereType<int>();
+          final total = shares.fold(0, (a, b) => a + b);
+          if (shares.isEmpty || total == 100) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text('Shares add up to $total% (not 100%).',
+                style: t.bodySmall?.copyWith(color: scheme.error)),
+          );
+        }),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: OutlinedButton.icon(
             onPressed: () => _addOrigin(c),
             icon: const Icon(Icons.add_location_alt_outlined),
-            label: const Text('Add another origin'),
+            label: const Text('Add component'),
           ),
         ),
+      ],
     ];
   }
 
@@ -483,13 +499,31 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
               ),
             ]),
 
-            // ------------------------------------------------------ origin
-            FormSection(title: 'Origin', icon: Icons.public, children: [
-              ..._originFields(c, t, scheme),
-            ]),
-
-            // ------------------------------------------------ roast & profile
-            FormSection(title: 'Roast & profile', icon: Icons.local_fire_department_outlined, children: [
+            // ------------------------------------------------- in the cup
+            // What the roaster gives for the whole bag, blend or not.
+            FormSection(title: 'In the cup', icon: Icons.local_fire_department_outlined, children: [
+              Labeled(
+                label: 'Roast level',
+                child: RoastTiles(
+                  selected: c.roastLevel,
+                  onChanged: (r) => setState(() => c.roastLevel = r),
+                ),
+              ),
+              Labeled(
+                label: "Roaster's tasting notes",
+                child: TagEditor(
+                  tags: c.roasterNotes,
+                  title: "Roaster's notes",
+                  onChanged: (v) => setState(() => c.roasterNotes = v),
+                ),
+              ),
+              Labeled(
+                label: 'Recommended for',
+                child: BrewTargetTiles(
+                  selected: c.bestFor,
+                  onChanged: (v) => setState(() => c.bestFor = v),
+                ),
+              ),
               Labeled(
                 label: 'SCA score',
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -539,20 +573,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                 ]),
               ),
               Labeled(
-                label: 'Roast level',
-                child: RoastTiles(
-                  selected: c.roastLevel,
-                  onChanged: (r) => setState(() => c.roastLevel = r),
-                ),
-              ),
-              Labeled(
-                label: 'Process',
-                child: ProcessTiles(
-                  selected: c.process,
-                  onChanged: (p) => setState(() => c.process = p),
-                ),
-              ),
-              Labeled(
                 label: 'Species',
                 child: SpeciesSegments(
                   selected: c.species,
@@ -569,13 +589,6 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                   ),
                 ),
               Labeled(
-                label: 'Recommended for',
-                child: BrewTargetTiles(
-                  selected: c.bestFor,
-                  onChanged: (v) => setState(() => c.bestFor = v),
-                ),
-              ),
-              Labeled(
                 label: 'Decaf',
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -585,14 +598,12 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
                   ),
                 ),
               ),
-              Labeled(
-                label: "Roaster's tasting notes",
-                child: TagEditor(
-                  tags: c.roasterNotes,
-                  title: "Roaster's notes",
-                  onChanged: (v) => setState(() => c.roasterNotes = v),
-                ),
-              ),
+            ]),
+
+            // ------------------------------------------------- composition
+            // Where it comes from: one origin, or each component of a blend.
+            FormSection(title: 'Composition', icon: Icons.public, children: [
+              ..._compositionFields(c, t, scheme),
             ]),
 
             if (_isNew)

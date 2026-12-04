@@ -2,22 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../domain/countries.dart';
+import '../../domain/enums.dart';
 import '../../domain/models.dart';
 import 'form_widgets.dart';
+import 'tile_pickers.dart';
 
-/// Text fields of one origin component (or of a coffee without origins).
+/// Fields of one origin component (or of a coffee without origins).
 class OriginControllers {
   OriginControllers();
 
   OriginControllers.fromOrigin(Origin o) {
     region.text = o.region ?? '';
-    _fill(o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest);
+    _fill(o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest, o.process);
     percent.text = o.percent?.toString() ?? '';
   }
 
   /// The coffee-level values, used while the coffee has no origin.
   OriginControllers.fromCoffee(Coffee c) {
-    _fill(c.producer, c.altitudeMin, c.altitudeMax, c.varieties, c.harvest);
+    _fill(c.producer, c.altitudeMin, c.altitudeMax, c.varieties, c.harvest, c.process);
   }
 
   final region = TextEditingController();
@@ -27,16 +29,21 @@ class OriginControllers {
   final varieties = TextEditingController();
   final harvest = TextEditingController();
   final percent = TextEditingController();
+  final process = ValueNotifier<ProcessMethod?>(null);
 
-  List<TextEditingController> get all =>
+  List<TextEditingController> get texts =>
       [region, producer, altMin, altMax, varieties, harvest, percent];
 
-  void _fill(String? p, int? min, int? max, String? v, String? h) {
+  /// Everything the user can change here, to detect unsaved edits.
+  List<String?> get snapshot => [for (final t in texts) t.text, process.value?.name];
+
+  void _fill(String? p, int? min, int? max, String? v, String? h, ProcessMethod? pr) {
     producer.text = p ?? '';
     altMin.text = min?.toString() ?? '';
     altMax.text = max?.toString() ?? '';
     varieties.text = v ?? '';
     harvest.text = h ?? '';
+    process.value = pr;
   }
 
   static String? _text(TextEditingController c) =>
@@ -49,7 +56,11 @@ class OriginControllers {
     return (min ?? max, max ?? min);
   }
 
-  int? get percentValue => _int(percent);
+  /// Share of the blend, only when it is 1..100.
+  int? get percentValue {
+    final n = _int(percent);
+    return (n == null || n < 1 || n > 100) ? null : n;
+  }
 
   void writeTo(Origin o) {
     final (min, max) = _altitude;
@@ -60,6 +71,7 @@ class OriginControllers {
       ..altitudeMax = max
       ..varieties = _text(varieties)
       ..harvest = _text(harvest)
+      ..process = process.value
       ..percent = percentValue;
   }
 
@@ -70,13 +82,15 @@ class OriginControllers {
       ..altitudeMin = min
       ..altitudeMax = max
       ..varieties = _text(varieties)
-      ..harvest = _text(harvest);
+      ..harvest = _text(harvest)
+      ..process = process.value;
   }
 
   void dispose() {
-    for (final c in all) {
+    for (final c in texts) {
       c.dispose();
     }
+    process.dispose();
   }
 }
 
@@ -96,8 +110,8 @@ InputDecoration rangeDecoration(BuildContext context, String prefix, String exam
       prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
     );
 
-/// Region, farm, altitude, variety, harvest and (for blends) share of one
-/// component.
+/// Region, farm, altitude, variety, process, harvest and (for blends) share
+/// of one component.
 class OriginDetailFields extends StatelessWidget {
   const OriginDetailFields({
     super.key,
@@ -113,6 +127,24 @@ class OriginDetailFields extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = controllers;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (showPercent)
+        Labeled(
+          label: 'Share of the blend',
+          child: TextFormField(
+            controller: f.percent,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(3),
+            ],
+            decoration: const InputDecoration(hintText: '50', suffixText: '%'),
+            validator: (v) {
+              final n = int.tryParse(v?.trim() ?? '');
+              if (n == null) return null;
+              return (n < 1 || n > 100) ? 'Between 1 and 100' : null;
+            },
+          ),
+        ),
       if (showRegion)
         Labeled(
           label: 'Region',
@@ -128,6 +160,24 @@ class OriginDetailFields extends StatelessWidget {
           controller: f.producer,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(hintText: 'Finca El Paraíso'),
+        ),
+      ),
+      Labeled(
+        label: 'Process',
+        child: ValueListenableBuilder(
+          valueListenable: f.process,
+          builder: (context, value, _) => ProcessTiles(
+            selected: value,
+            onChanged: (p) => f.process.value = p,
+          ),
+        ),
+      ),
+      Labeled(
+        label: 'Variety',
+        child: TextField(
+          controller: f.varieties,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Bourbon, Caturra'),
         ),
       ),
       Labeled(
@@ -153,117 +203,148 @@ class OriginDetailFields extends StatelessWidget {
         ]),
       ),
       Labeled(
-        label: 'Variety',
-        child: TextField(
-          controller: f.varieties,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Bourbon, Caturra'),
-        ),
-      ),
-      Labeled(
         label: 'Harvest',
         child: TextField(
           controller: f.harvest,
           decoration: const InputDecoration(hintText: '2024/25'),
         ),
       ),
-      if (showPercent)
-        Labeled(
-          label: 'Share of the blend',
-          child: TextFormField(
-            controller: f.percent,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(3),
-            ],
-            decoration: const InputDecoration(hintText: '50', suffixText: '%'),
-            validator: (v) {
-              final n = int.tryParse(v?.trim() ?? '');
-              if (n == null) return null;
-              return (n < 1 || n > 100) ? 'Between 1 and 100' : null;
-            },
-          ),
-        ),
     ]);
   }
 }
 
-/// One component of a blend, folded to a one-line summary
-/// ("🇨🇴 Colombia · Huila · 60%") and opened to edit its details.
-class OriginComponentCard extends StatelessWidget {
-  const OriginComponentCard({
+/// One component of a blend as a compact row: country and region, then
+/// process, variety, farm and altitude, with its share on the right.
+/// Tapping it opens the component's details.
+class OriginComponentRow extends StatelessWidget {
+  const OriginComponentRow({
     super.key,
     required this.origin,
     required this.controllers,
-    required this.onChangeCountry,
-    required this.onRemove,
-    this.initiallyExpanded = false,
+    required this.onTap,
   });
   final Origin origin;
   final OriginControllers controllers;
-  final VoidCallback onChangeCountry;
-  final VoidCallback onRemove;
-  final bool initiallyExpanded;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
     final f = controllers;
+    String? text(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+    final min = int.tryParse(f.altMin.text), max = int.tryParse(f.altMax.text);
+    final title = [countryLabel(origin.countryCode), ?text(f.region)].join(' · ');
+    final details = [
+      ?f.process.value?.label,
+      ?text(f.varieties),
+      ?text(f.producer),
+      ?formatAltitude(min ?? max, max ?? min),
+    ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: scheme.outlineVariant),
         ),
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          shape: const Border(),
-          collapsedShape: const Border(),
-          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-          title: ListenableBuilder(
-            listenable: Listenable.merge([f.region, f.percent]),
-            builder: (context, _) => Text(
-              [
-                countryLabel(origin.countryCode),
-                if (f.region.text.trim().isNotEmpty) f.region.text.trim(),
-                if (f.percentValue != null) '${f.percentValue}%',
-              ].join(' · '),
-              style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-          subtitle: ListenableBuilder(
-            listenable: Listenable.merge([f.producer, f.altMin, f.altMax]),
-            builder: (context, _) {
-              final min = int.tryParse(f.altMin.text), max = int.tryParse(f.altMax.text);
-              final line = [
-                if (f.producer.text.trim().isNotEmpty) f.producer.text.trim(),
-                ?formatAltitude(min ?? max, max ?? min),
-              ].join(' · ');
-              return line.isEmpty ? const SizedBox.shrink() : Text(line, style: t.bodySmall);
-            },
-          ),
-          children: [
-            Labeled(
-              label: 'Country',
-              trailing: InkWell(
-                onTap: onRemove,
-                child: Text('Remove', style: t.labelLarge?.copyWith(color: scheme.error)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                  if (details.isNotEmpty)
+                    Text(details,
+                        style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                ]),
               ),
-              child: PickerField(
-                value: countryLabel(origin.countryCode),
-                onTap: onChangeCountry,
-              ),
-            ),
-            OriginDetailFields(controllers: f, showPercent: true),
-          ],
+              if (f.percentValue != null)
+                Text('${f.percentValue}%',
+                    style: t.titleSmall?.copyWith(color: scheme.primary)),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ]),
+          ),
         ),
       ),
     );
   }
+}
+
+/// What the component sheet asks the form to do once closed.
+enum ComponentSheetResult { done, remove }
+
+/// Edits one blend component in a bottom sheet: country, share and every
+/// detail. The fields write straight into [controllers]; [onChangeCountry]
+/// picks a new country and returns it.
+Future<ComponentSheetResult?> showOriginComponentSheet(
+  BuildContext context, {
+  required Origin origin,
+  required OriginControllers controllers,
+  required Future<String?> Function() onChangeCountry,
+}) {
+  return showModalBottomSheet<ComponentSheetResult>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (sheet) {
+      final t = Theme.of(sheet).textTheme;
+      final scheme = Theme.of(sheet).colorScheme;
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+            child: Row(children: [
+              Expanded(child: Text('Blend component', style: t.titleMedium)),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheet, ComponentSheetResult.done),
+                child: const Text('Done'),
+              ),
+            ]),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Form(
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: StatefulBuilder(
+                  builder: (context, setSheet) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Labeled(
+                        label: 'Country',
+                        child: PickerField(
+                          value: countryLabel(origin.countryCode),
+                          onTap: () async {
+                            final code = await onChangeCountry();
+                            if (code != null) setSheet(() => origin.countryCode = code);
+                          },
+                        ),
+                      ),
+                      OriginDetailFields(controllers: controllers, showPercent: true),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => Navigator.pop(sheet, ComponentSheetResult.remove),
+                          icon: Icon(Icons.delete_outline, color: scheme.error),
+                          label: Text('Remove component',
+                              style: TextStyle(color: scheme.error)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
+    },
+  );
 }

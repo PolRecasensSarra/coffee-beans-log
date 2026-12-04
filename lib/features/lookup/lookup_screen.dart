@@ -169,7 +169,7 @@ class _ResultTile extends StatelessWidget {
     final subtitle = [
       c.displayRoaster,
       if (c.origins.isNotEmpty) c.origins.map((o) => o.countryCode).join('/'),
-      if (c.process != null) c.process!.label,
+      ?c.processLabel,
       if (c.roasterNotes.isNotEmpty) c.roasterNotes.take(3).join(', '),
     ].join(' · ');
     return Card(

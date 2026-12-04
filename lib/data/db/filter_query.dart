@@ -64,7 +64,16 @@ SqlClause buildFilterClause(CoffeeFilter f) {
     args.add(f.specialty! ? 1 : 0);
   }
   inSet('c.roast_level', f.roastLevels.map((e) => e.name));
-  inSet('c.process', f.processes.map((e) => e.name));
+  if (f.processes.isNotEmpty) {
+    // Any origin with that process, or the coffee itself (no origins).
+    final names = f.processes.map((e) => e.name).toList();
+    final ph = _placeholders(names.length);
+    conds.add('(c.process IN ($ph) OR EXISTS (SELECT 1 FROM coffee_origins o '
+        'WHERE o.coffee_id = c.id AND o.process IN ($ph)))');
+    args
+      ..addAll(names)
+      ..addAll(names);
+  }
   inSet('c.form', f.forms.map((e) => e.name));
   inSet('c.roaster', f.roasters);
   if (f.equipmentIds.isNotEmpty) {

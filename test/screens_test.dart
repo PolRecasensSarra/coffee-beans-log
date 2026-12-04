@@ -9,6 +9,7 @@ import 'package:remembrew/domain/coffee_filter.dart';
 import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/models.dart';
+import 'package:remembrew/features/edit/origin_fields.dart';
 import 'package:remembrew/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -221,6 +222,8 @@ void main() {
 
     Finder fieldWith(String text) =>
         find.byWidgetPredicate((w) => w is TextField && w.controller?.text == text);
+    Finder componentRow(String text) => find.descendant(
+        of: find.byType(OriginComponentRow), matching: find.textContaining(text));
 
     testWidgets('a single origin shows its farm fields directly', (tester) async {
       late int id;
@@ -233,39 +236,80 @@ void main() {
       await _settle(tester);
       expect(fieldWith('Huila'), findsOneWidget);
       expect(fieldWith('El Paraíso'), findsOneWidget);
+      // The process belongs to the origin, under Composition.
+      expect(find.text('Process'), findsOneWidget);
       expect(find.text('Share of the blend'), findsNothing);
-      expect(find.text('Add another origin'), findsOneWidget);
+      expect(find.text('Add component'), findsNothing);
+      // Shared info comes first, the origin after it.
+      expect(tester.getTopLeft(find.text('In the cup')).dy,
+          lessThan(tester.getTopLeft(find.text('Composition')).dy));
     });
 
-    testWidgets('each origin of a blend keeps its own farm', (tester) async {
+    testWidgets('a blend lists its components; each opens to edit its own details',
+        (tester) async {
       late int id;
       final repo = await _pumpApp(tester, seed: (r) async {
         id = await r.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
-          Origin(countryCode: 'CO', region: 'Huila', producer: 'El Paraíso', percent: 60),
-          Origin(countryCode: 'ET', region: 'Guji', producer: 'Hambela', percent: 40),
+          Origin(countryCode: 'BR', region: 'Cerrado', producer: 'Veloso',
+              process: ProcessMethod.natural, percent: 60),
+          Origin(countryCode: 'CO', region: 'Huila', producer: 'El Paraíso', percent: 40),
         ]));
       });
       appRouter.push('/coffee/$id/edit');
       await _settle(tester);
 
-      // Folded: one summary per origin, with its own farm underneath.
-      expect(find.textContaining('Huila · 60%'), findsOneWidget);
-      expect(find.text('El Paraíso'), findsOneWidget);
-      expect(find.text('Hambela'), findsOneWidget);
-      expect(fieldWith('Hambela'), findsNothing);
+      // One compact row per component, nothing editable until opened.
+      expect(componentRow('Cerrado'), findsOneWidget);
+      expect(find.text('Natural · Veloso'), findsOneWidget);
+      expect(find.text('60%'), findsOneWidget);
+      expect(fieldWith('El Paraíso'), findsNothing);
+      expect(find.text('Add component'), findsOneWidget);
 
-      await tester.ensureVisible(find.textContaining('Guji · 40%'));
-      await tester.tap(find.textContaining('Guji · 40%'));
+      await tester.ensureVisible(componentRow('Huila'));
+      await tester.pumpAndSettle();
+      await tester.tap(componentRow('Huila'));
       await _settle(tester);
-      await tester.enterText(fieldWith('Hambela'), 'Chelbesa');
+      expect(find.text('Blend component'), findsOneWidget);
+      await tester.enterText(fieldWith('El Paraíso'), 'La Esperanza');
+      await tester.tap(find.descendant(
+          of: find.byType(BottomSheet), matching: find.text('Washed')));
       await _settle(tester);
+      await tester.tap(find.text('Done'));
+      await _settle(tester);
+      expect(find.text('Washed · La Esperanza'), findsOneWidget);
+
       await tester.tap(find.text('Save'));
       await _settle(tester);
 
       final saved = (await tester.runAsync(() => repo.getCoffee(id)))!;
-      expect(saved.origins.map((o) => o.producer), ['El Paraíso', 'Chelbesa']);
+      expect(saved.origins.map((o) => o.producer), ['Veloso', 'La Esperanza']);
+      expect(saved.origins.map((o) => o.process),
+          [ProcessMethod.natural, ProcessMethod.washed]);
       expect(saved.origins.map((o) => o.percent), [60, 40]);
-      expect(saved.producer, isNull);
+      expect(saved.process, isNull);
+    });
+
+    testWidgets('removing a component from its sheet takes it off the blend', (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Trio', composition: Composition.blend, origins: [
+          Origin(countryCode: 'BR'),
+          Origin(countryCode: 'CO'),
+        ]));
+      });
+      appRouter.push('/coffee/$id/edit');
+      await _settle(tester);
+      await tester.ensureVisible(componentRow('Colombia'));
+      await tester.pumpAndSettle();
+      await tester.tap(componentRow('Colombia'));
+      await _settle(tester);
+      await tester.tap(find.text('Remove component'));
+      await _settle(tester);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      final saved = (await tester.runAsync(() => repo.getCoffee(id)))!;
+      expect(saved.origins.map((o) => o.countryCode), ['BR']);
+      expect(saved.composition, Composition.blend);
     });
 
     testWidgets('the notes sheet keeps Done in its header, above the keyboard', (tester) async {

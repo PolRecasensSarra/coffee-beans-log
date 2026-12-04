@@ -5,6 +5,7 @@ import 'package:remembrew/data/coffee_repository.dart';
 import 'package:remembrew/data/db/app_database.dart';
 import 'package:remembrew/data/legacy_migration.dart';
 import 'package:remembrew/domain/coffee_filter.dart';
+import 'package:remembrew/domain/enums.dart';
 import 'package:remembrew/domain/equipment.dart';
 import 'package:remembrew/domain/models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -239,6 +240,48 @@ void main() {
     expect([first.producer, first.altitudeMin, first.percent, first.harvest],
         ['El Paraíso', 1800, 60, '2025']);
     expect(c.origins.last.harvest, isNull);
+  });
+
+  test('v7 databases upgrade: the process goes to every origin without one', () async {
+    final path = tempDbPath('v7');
+    final v7 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 7,
+          onCreate: (db, _) async {
+            await AppDatabase.createCoreTables(db);
+            await AppDatabase.createEquipmentTables(db);
+            // coffee_origins as it was in v7 (no process).
+            await db.execute('DROP TABLE coffee_origins');
+            await db.execute('''CREATE TABLE coffee_origins (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
+              country_code TEXT NOT NULL, region TEXT, producer TEXT, altitude_min INTEGER,
+              altitude_max INTEGER, varieties TEXT, harvest TEXT, percent INTEGER,
+              position INTEGER NOT NULL DEFAULT 0)''');
+            Map<String, Object?> coffee(int id, String process) => {
+                  'id': id, 'name': 'C$id', 'form': 'wholeBean', 'composition': 'blend',
+                  'process': process, 'created_at': 0, 'updated_at': 0,
+                };
+            await db.insert('coffees', coffee(1, 'washed'));
+            await db.insert('coffees', coffee(2, 'natural'));
+            await db.insert('coffee_origins',
+                {'coffee_id': 1, 'country_code': 'CO', 'producer': 'Farm', 'position': 0});
+            await db.insert('coffee_origins', {'coffee_id': 1, 'country_code': 'PE', 'position': 1});
+          },
+        ));
+    await v7.close();
+
+    final repo = await _upgrade(path);
+    expect(await repo.db.getVersion(), AppDatabase.schemaVersion);
+    final blend = (await repo.getCoffee(1))!;
+    expect(blend.process, isNull);
+    expect(blend.origins.map((o) => o.process), [ProcessMethod.washed, ProcessMethod.washed]);
+    expect(blend.origins.first.producer, 'Farm');
+    // Without origins the coffee keeps its process.
+    expect((await repo.getCoffee(2))!.process, ProcessMethod.natural);
+
+    await moveOriginDetails(repo.db);
+    expect((await repo.getCoffee(1))!.processLabel, 'Washed');
   });
 
   group('legacy brew settings', () {

@@ -402,7 +402,10 @@ class CoffeeRepository {
     };
     final byProcess = <ProcessMethod, int>{
       for (final r in await db.rawQuery(
-          'SELECT process, COUNT(*) AS n FROM coffees WHERE process IS NOT NULL '
+          // A blend counts once for each process among its origins.
+          'SELECT process, COUNT(DISTINCT coffee_id) AS n FROM ('
+          'SELECT coffee_id, process FROM coffee_origins WHERE process IS NOT NULL '
+          'UNION SELECT id, process FROM coffees WHERE process IS NOT NULL) '
           'GROUP BY process ORDER BY n DESC'))
         enumByName(ProcessMethod.values, r['process'] as String,
             ProcessMethod.other): r['n'] as int,
