@@ -666,6 +666,7 @@ class DateChips extends StatelessWidget {
     required this.onChanged,
     this.daysAgo = const [0, 1],
     this.clearLabel,
+    this.firstDate,
   });
   final DateTime? value;
   final ValueChanged<DateTime?> onChanged;
@@ -675,6 +676,10 @@ class DateChips extends StatelessWidget {
 
   /// When set, a chip with this label stands for "no date" (value null).
   final String? clearLabel;
+
+  /// Earliest date that makes sense (e.g. a bag can't be opened before it
+  /// was bought). Earlier quick choices are left out.
+  final DateTime? firstDate;
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -690,15 +695,20 @@ class DateChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final today = _day(DateTime.now());
     final picked = value == null ? null : _day(value!);
-    final quick = [for (final d in daysAgo) today.subtract(Duration(days: d))];
+    final first = firstDate == null ? null : _day(firstDate!);
+    final days = [
+      for (final d in daysAgo)
+        if (first == null || !today.subtract(Duration(days: d)).isBefore(first)) d,
+    ];
+    final quick = [for (final d in days) today.subtract(Duration(days: d))];
     final isOther = picked != null && !quick.contains(picked);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (var i = 0; i < daysAgo.length; i++)
+        for (var i = 0; i < days.length; i++)
           ChoiceChip(
-            label: Text(labelFor(daysAgo[i])),
+            label: Text(labelFor(days[i])),
             selected: picked == quick[i],
             showCheckmark: false,
             visualDensity: VisualDensity.compact,
@@ -717,8 +727,8 @@ class DateChips extends StatelessWidget {
           onSelected: (_) async {
             final d = await showDatePicker(
               context: context,
-              initialDate: picked ?? today,
-              firstDate: DateTime(2000),
+              initialDate: picked ?? (first != null && first.isAfter(today) ? first : today),
+              firstDate: first ?? DateTime(2000),
               lastDate: today.add(const Duration(days: 365)),
             );
             if (d != null) onChanged(d);

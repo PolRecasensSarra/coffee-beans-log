@@ -342,6 +342,31 @@ void main() {
       expect(bag.shop, 'Nomad Shop');
       expect(DateTime.now().difference(bag.roastDate!).inDays, 3);
     });
+
+    testWidgets('a bag can only be finished once it has been opened', (tester) async {
+      late int id;
+      await _pumpApp(tester,
+          seed: (r) async => id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri')));
+      appRouter.go('/coffee/$id?purchase=1');
+      await _settle(tester);
+
+      await tester.tap(find.text('More details'));
+      await _settle(tester);
+      expect(find.text('Opened on'), findsOneWidget);
+      expect(find.text('Finished on'), findsNothing);
+      final opened = find.ancestor(of: find.text('Opened on'), matching: find.byType(Column)).first;
+      // Bought today: it can't have been opened yesterday.
+      expect(find.descendant(of: opened, matching: find.widgetWithText(ChoiceChip, 'Yesterday')),
+          findsNothing);
+      await tester.tap(find.descendant(of: opened, matching: find.widgetWithText(ChoiceChip, 'Today')));
+      await _settle(tester);
+      expect(find.text('Finished on'), findsOneWidget);
+
+      // Back to "not opened" also clears and hides "finished".
+      await tester.tap(find.descendant(of: opened, matching: find.widgetWithText(ChoiceChip, 'Not yet')).first);
+      await _settle(tester);
+      expect(find.text('Finished on'), findsNothing);
+    });
   });
 
   group('stats', () {

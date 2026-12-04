@@ -279,25 +279,53 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           _Section(
             icon: Icons.shopping_bag_outlined,
             title: 'Bought',
-            child: DateChips(value: p.date, onChanged: (d) => setState(() => p.date = d ?? p.date)),
+            child: DateChips(
+              value: p.date,
+              onChanged: (d) => setState(() {
+                p.date = d ?? p.date;
+                // Keep opened / finished on or after the day it was bought.
+                if (p.openedDate != null && p.openedDate!.isBefore(p.date)) p.openedDate = p.date;
+                if (p.finishedDate != null && p.finishedDate!.isBefore(p.openedDate ?? p.date)) {
+                  p.finishedDate = p.openedDate ?? p.date;
+                }
+              }),
+            ),
           ),
           _MoreDetails(
             open: _moreOpen,
             onToggle: () => setState(() => _moreOpen = !_moreOpen),
             children: [
+              // A bag is bought, then opened, then finished: each step only
+              // offers dates from the one before, and "finished" only once
+              // it has been opened.
               const FieldTitle('Opened on'),
               DateChips(
                 value: p.openedDate,
                 clearLabel: 'Not yet',
-                onChanged: (d) => setState(() => p.openedDate = d),
+                firstDate: p.date,
+                onChanged: (d) => setState(() {
+                  p.openedDate = d;
+                  if (d == null) {
+                    p.finishedDate = null;
+                  } else if (p.finishedDate != null && p.finishedDate!.isBefore(d)) {
+                    p.finishedDate = d;
+                  }
+                }),
               ),
               const SizedBox(height: 16),
-              const FieldTitle('Finished on'),
-              DateChips(
-                value: p.finishedDate,
-                clearLabel: 'Not yet',
-                onChanged: (d) => setState(() => p.finishedDate = d),
-              ),
+              if (p.openedDate != null || p.finishedDate != null) ...[
+                const FieldTitle('Finished on'),
+                DateChips(
+                  value: p.finishedDate,
+                  clearLabel: 'Not yet',
+                  firstDate: p.openedDate ?? p.date,
+                  onChanged: (d) => setState(() => p.finishedDate = d),
+                ),
+              ] else
+                Text(
+                  'Once it is opened, you can say when it ran out.',
+                  style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
               const SizedBox(height: 16),
               const FieldTitle('Notes'),
               TextField(
