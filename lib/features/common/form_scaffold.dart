@@ -16,6 +16,7 @@ class FormScaffold extends StatelessWidget {
     this.saving = false,
     this.saveLabel = 'Save',
     this.actions = const [],
+    this.bottomSave = false,
   });
 
   final String title;
@@ -30,8 +31,15 @@ class FormScaffold extends StatelessWidget {
   /// Extra app-bar buttons shown before Save.
   final List<Widget> actions;
 
+  /// Show Save as a full-width button pinned to the bottom (above the
+  /// keyboard) instead of in the app bar.
+  final bool bottomSave;
+
   @override
   Widget build(BuildContext context) {
+    final saveChild = saving
+        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        : Text(saveLabel);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -49,19 +57,33 @@ class FormScaffold extends StatelessWidget {
           title: Text(title),
           actions: [
             ...actions,
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton(
-                onPressed: saving ? null : onSave,
-                child: saving
-                    ? const SizedBox(
-                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(saveLabel),
+            if (!bottomSave)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton(onPressed: saving ? null : onSave, child: saveChild),
               ),
-            ),
+            if (bottomSave) const SizedBox(width: 4),
           ],
         ),
         body: body,
+        bottomNavigationBar: bottomSave
+            ? SafeArea(
+                child: Padding(
+                  // Rides on top of the keyboard while a field is focused.
+                  padding: EdgeInsets.fromLTRB(
+                      20, 8, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      textStyle: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    onPressed: saving ? null : onSave,
+                    child: saveChild,
+                  ),
+                ),
+              )
+            : null,
       ),
     );
   }

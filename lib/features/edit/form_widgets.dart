@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../domain/countries.dart';
 import '../../domain/flavor_wheel.dart';
@@ -614,4 +615,134 @@ class MultiSelectField<T> extends StatelessWidget {
         placeholder: 'Not set',
         onTap: () => _open(context),
       );
+}
+
+// ------------------------------------------------------------- quick chips
+
+/// A row of single-choice chips. Tapping the selected chip unselects it.
+class ChipChoices<T> extends StatelessWidget {
+  const ChipChoices({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onChanged,
+    this.trailing = const [],
+  });
+  final List<T> values;
+  final T? selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T?> onChanged;
+
+  /// Extra chips after the choices, such as "Other".
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in values)
+          ChoiceChip(
+            label: Text(labelOf(v)),
+            selected: v == selected,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: (on) => onChanged(on ? v : null),
+          ),
+        ...trailing,
+      ],
+    );
+  }
+}
+
+/// Quick date choices: "Today", "Yesterday", "3 days ago"… plus a chip that
+/// opens the calendar and shows any other picked date.
+class DateChips extends StatelessWidget {
+  const DateChips({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.daysAgo = const [0, 1],
+    this.clearLabel,
+    this.firstDate,
+  });
+  final DateTime? value;
+  final ValueChanged<DateTime?> onChanged;
+
+  /// Quick choices, in days before today.
+  final List<int> daysAgo;
+
+  /// When set, a chip with this label stands for "no date" (value null).
+  final String? clearLabel;
+
+  /// Earliest date that makes sense (e.g. a bag can't be opened before it
+  /// was bought). Earlier quick choices are left out.
+  final DateTime? firstDate;
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  static String labelFor(int days) => switch (days) {
+        0 => 'Today',
+        1 => 'Yesterday',
+        7 => '1 week ago',
+        14 => '2 weeks ago',
+        _ => '$days days ago',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _day(DateTime.now());
+    final picked = value == null ? null : _day(value!);
+    final first = firstDate == null ? null : _day(firstDate!);
+    final days = [
+      for (final d in daysAgo)
+        if (first == null || !today.subtract(Duration(days: d)).isBefore(first)) d,
+    ];
+    final quick = [for (final d in days) today.subtract(Duration(days: d))];
+    final isOther = picked != null && !quick.contains(picked);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (var i = 0; i < days.length; i++)
+          ChoiceChip(
+            label: Text(labelFor(days[i])),
+            selected: picked == quick[i],
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => onChanged(quick[i]),
+          ),
+        ChoiceChip(
+          avatar: Icon(Icons.calendar_today_outlined,
+              size: 16,
+              color: isOther ? Theme.of(context).colorScheme.onSecondaryContainer : null),
+          label: Text(isOther
+              ? DateFormat(picked.year == today.year ? 'MMM d' : 'MMM d, y').format(picked)
+              : 'Pick date'),
+          selected: isOther,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          onSelected: (_) async {
+            final d = await showDatePicker(
+              context: context,
+              initialDate: picked ?? (first != null && first.isAfter(today) ? first : today),
+              firstDate: first ?? DateTime(2000),
+              lastDate: today.add(const Duration(days: 365)),
+            );
+            if (d != null) onChanged(d);
+          },
+        ),
+        if (clearLabel != null)
+          ChoiceChip(
+            label: Text(clearLabel!),
+            selected: picked == null,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => onChanged(null),
+          ),
+      ],
+    );
+  }
 }
