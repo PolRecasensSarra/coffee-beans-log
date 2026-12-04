@@ -15,10 +15,11 @@ class NumRange<T extends num> {
   int get hashCode => Object.hash(min, max);
 }
 
-/// Which coffees the library shows.
+/// Which coffees the library shows: the bags you have at home (open and
+/// unopened), or every coffee you have ever logged.
 enum ShelfView {
-  onShelf('On my shelf'),
-  all('All coffees');
+  atHome('At home'),
+  library('Library');
 
   const ShelfView(this.label);
   final String label;
@@ -48,7 +49,7 @@ class CoffeeFilter {
     this.wouldBuyAgainOnly = false,
     this.sort = SortOption.recent,
     this.sortReversed = false,
-    this.shelf = ShelfView.all,
+    this.shelf = ShelfView.library,
   });
 
   final String query;
@@ -77,7 +78,7 @@ class CoffeeFilter {
   /// Flips the natural direction of [sort] (e.g. oldest first, Z → A).
   final bool sortReversed;
 
-  /// The library screen starts on [ShelfView.onShelf].
+  /// The library screen starts on [ShelfView.atHome].
   final ShelfView shelf;
 
   /// Number of active filters (excluding text query and sort).

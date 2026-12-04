@@ -145,7 +145,7 @@ void main() {
     expect(p.price, 9.5);
     expect(p.isFinished, isFalse);
     await repo.savePurchase(p..finishedDate = DateTime(2026, 2));
-    expect(await repo.search(const CoffeeFilter(shelf: ShelfView.onShelf)), isEmpty);
+    expect(await repo.search(const CoffeeFilter(shelf: ShelfView.atHome)), isEmpty);
   });
 
   test('v5 databases upgrade: farm, altitude and variety move to the first origin', () async {

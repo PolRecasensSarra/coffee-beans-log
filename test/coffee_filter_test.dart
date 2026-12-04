@@ -27,7 +27,7 @@ const _everything = CoffeeFilter(
   wouldBuyAgainOnly: true,
   sort: SortOption.name,
   sortReversed: true,
-  shelf: ShelfView.onShelf,
+  shelf: ShelfView.atHome,
 );
 
 void main() {
@@ -51,12 +51,12 @@ void main() {
       expect(f.activeCount, 0);
       expect(f.sort, SortOption.recent);
       expect(f.sortReversed, isFalse);
-      expect(f.shelf, ShelfView.all);
+      expect(f.shelf, ShelfView.library);
     });
 
     test('activeCount counts every criterion but not query, sort or shelf', () {
       expect(_everything.activeCount, 18);
-      expect(const CoffeeFilter(query: 'x', sort: SortOption.name, shelf: ShelfView.onShelf)
+      expect(const CoffeeFilter(query: 'x', sort: SortOption.name, shelf: ShelfView.atHome)
           .activeCount, 0);
       expect(const CoffeeFilter(specialty: false, decaf: false).activeCount, 2);
     });
@@ -67,7 +67,7 @@ void main() {
       expect(c.query, 'kenya');
       expect(c.sort, SortOption.name);
       expect(c.sortReversed, isTrue);
-      expect(c.shelf, ShelfView.onShelf);
+      expect(c.shelf, ShelfView.atHome);
     });
 
     test('copyWith without arguments keeps everything', () {
@@ -107,14 +107,14 @@ void main() {
         specialty: false,
         minSca: 80.0,
         sort: SortOption.rating,
-        shelf: ShelfView.onShelf,
+        shelf: ShelfView.atHome,
       );
       expect(c.query, 'q');
       expect(c.countries, {'BR'});
       expect(c.specialty, isFalse);
       expect(c.minSca, 80);
       expect(c.sort, SortOption.rating);
-      expect(c.shelf, ShelfView.onShelf);
+      expect(c.shelf, ShelfView.atHome);
     });
   });
 

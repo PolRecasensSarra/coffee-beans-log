@@ -73,7 +73,7 @@ class _CompareView extends ConsumerWidget {
     final colorA = scheme.primary;
     final colorB = scheme.tertiary;
 
-    Freshness? fresh(CoffeeDetail d) => freshnessOfLatest(d);
+    Freshness? fresh(CoffeeDetail d) => freshnessOfCurrent(d);
 
     // Text rows: hidden when neither coffee has a value.
     Widget? textRow(String label, String? va, String? vb, {bool boldHigher = false, num? na, num? nb}) {

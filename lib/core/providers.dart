@@ -121,7 +121,7 @@ final backupServiceProvider =
 
 class FilterNotifier extends Notifier<CoffeeFilter> {
   @override
-  CoffeeFilter build() => const CoffeeFilter(shelf: ShelfView.onShelf);
+  CoffeeFilter build() => const CoffeeFilter(shelf: ShelfView.atHome);
 
   void update(CoffeeFilter f) => state = f;
   void setQuery(String q) => state = state.copyWith(query: q);

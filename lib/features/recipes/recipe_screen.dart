@@ -210,13 +210,7 @@ class _CoffeeContext extends StatelessWidget {
       }
     }
     final days = roasted == null ? null : DateTime.now().difference(roasted).inDays;
-    final latest = detail.purchases.isEmpty ? null : detail.purchases.first;
-    final freshness = latest != null
-        ? Freshness.of(c,
-            roastDate: latest.roastDate,
-            openedDate: latest.openedDate,
-            finishedDate: latest.finishedDate)
-        : null;
+    final freshness = freshnessOfCurrent(detail);
 
     return Card(
       clipBehavior: Clip.antiAlias,

@@ -64,7 +64,8 @@ class FreshnessNotifications {
     await _plugin.cancelAll();
     if (!enabled) return;
 
-    for (final r in planReminders(await repo.search(const CoffeeFilter()), DateTime.now())) {
+    final atHome = await repo.search(const CoffeeFilter(shelf: ShelfView.atHome));
+    for (final r in planReminders(atHome, DateTime.now())) {
       await _plugin.zonedSchedule(
         id: r.id,
         title: r.title,
@@ -76,23 +77,25 @@ class FreshnessNotifications {
     }
   }
 
-  /// The reminders to schedule for [items], given the current time [now].
+  /// The reminders to schedule for [items] (the At home ones: open and
+  /// unopened bags, a coffee possibly in both), given the current time [now].
   /// Pure, so it can be tested without the plugin.
   @visibleForTesting
   static List<PlannedReminder> planReminders(List<CoffeeListItem> items, DateTime now) {
     final out = <PlannedReminder>[];
     for (final item in items) {
       final c = item.coffee;
+      if (!item.state.atHome) continue;
       final f = Freshness.of(c,
-          roastDate: item.lastRoastDate,
-          openedDate: item.lastOpenedDate,
-          finishedDate: item.lastFinishedDate,
-          now: now);
+          roastDate: item.roastDate, openedDate: item.openedDate, now: now);
       if (f == null || c.id == null) continue;
+      // Slots 1–2 for the open bag, 3–4 for the unopened ones.
+      final base = item.state == BagState.open ? 0 : 2;
       void at(int slot, DateTime day, String title, String body) {
         final when = DateTime(day.year, day.month, day.day, 10);
         if (!when.isAfter(now)) return;
-        out.add(PlannedReminder(id: c.id! * 10 + slot, when: when, title: title, body: body));
+        out.add(PlannedReminder(
+            id: c.id! * 10 + base + slot, when: when, title: title, body: body));
       }
 
       if (f.readyOn.isAfter(f.roastDate)) {

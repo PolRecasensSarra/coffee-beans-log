@@ -123,21 +123,22 @@ void main() {
     });
   });
 
-  group('freshnessOfLatest', () {
+  group('freshnessOfCurrent', () {
     test('null without purchases', () {
-      expect(freshnessOfLatest(CoffeeDetail(espresso, [], [], {})), isNull);
+      expect(freshnessOfCurrent(CoffeeDetail(espresso, [], [], {})), isNull);
     });
 
-    test('uses the first (latest) purchase', () {
-      final latest = Purchase(coffeeId: 1, roastDate: DateTime.now());
-      final older = Purchase(coffeeId: 1, roastDate: DateTime(2020));
-      final x = freshnessOfLatest(CoffeeDetail(espresso, [latest, older], [], {}))!;
+    test('uses the open bag, not the latest bought', () {
+      final sealed = Purchase(id: 2, coffeeId: 1, date: DateTime(2026, 2), roastDate: DateTime(2020));
+      final open = Purchase(
+          id: 1, coffeeId: 1, date: DateTime(2026, 1), roastDate: DateTime.now(), openedDate: DateTime.now());
+      final x = freshnessOfCurrent(CoffeeDetail(espresso, [sealed, open], [], {}))!;
       expect(x.stage, FreshnessStage.resting);
     });
 
-    test('a finished latest bag has no freshness', () {
+    test('no freshness once every bag is finished', () {
       final p = Purchase(coffeeId: 1, roastDate: roast, finishedDate: roast);
-      expect(freshnessOfLatest(CoffeeDetail(espresso, [p], [], {})), isNull);
+      expect(freshnessOfCurrent(CoffeeDetail(espresso, [p], [], {})), isNull);
     });
   });
 }

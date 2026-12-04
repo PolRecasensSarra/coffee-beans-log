@@ -107,9 +107,9 @@ void main() {
   });
 
   group('library filter', () {
-    test('starts on "On my shelf"', () async {
+    test('starts on "At home"', () async {
       final c = await _container({});
-      expect(c.read(filterProvider).shelf, ShelfView.onShelf);
+      expect(c.read(filterProvider).shelf, ShelfView.atHome);
     });
 
     test('query, sort and clear', () async {
@@ -126,7 +126,7 @@ void main() {
       expect(f.query, 'kenya');
       expect(f.sort, SortOption.rating);
       expect(f.sortReversed, isTrue);
-      expect(f.shelf, ShelfView.onShelf);
+      expect(f.shelf, ShelfView.atHome);
 
       // A new sort resets the direction unless asked.
       n.setSort(SortOption.name);
@@ -144,7 +144,11 @@ void main() {
       expect(await c.read(coffeeListProvider.future), isEmpty);
 
       final repo = c.read(repositoryProvider);
-      await repo.saveCoffee(Coffee(name: 'Fresh'));
+      final id = await repo.saveCoffee(Coffee(name: 'Fresh'));
+      await Future<void>.delayed(Duration.zero);
+      // No bag yet: in the library, not at home.
+      expect(await c.read(coffeeListProvider.future), isEmpty);
+      await repo.savePurchase(Purchase(coffeeId: id));
       await Future<void>.delayed(Duration.zero);
       expect((await c.read(coffeeListProvider.future)).single.coffee.name, 'Fresh');
 

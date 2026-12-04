@@ -57,39 +57,90 @@ class CoffeeRepository {
 
   // ---------------------------------------------------------------- queries
 
-  Future<List<CoffeeListItem>> search(CoffeeFilter filter) async {
-    final clause = buildFilterClause(filter);
-    final rows = await db.rawQuery('''
-      SELECT c.*,
+  static const _listColumns = '''
         (SELECT MAX(p.date) FROM purchases p WHERE p.coffee_id = c.id) AS last_purchase,
         (SELECT COUNT(*) FROM purchases p WHERE p.coffee_id = c.id) AS purchase_count,
         (SELECT e.name || ' · ' || r.drink FROM recipes r
            JOIN equipment e ON e.id = r.equipment_id
            WHERE r.coffee_id = c.id AND r.is_favorite = 1
-           ORDER BY r.updated_at DESC LIMIT 1) AS favorite_recipe,
-        (SELECT p.roast_date FROM purchases p WHERE p.coffee_id = c.id
-           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_roast,
-        (SELECT p.opened_date FROM purchases p WHERE p.coffee_id = c.id
-           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_opened,
-        (SELECT p.finished_date FROM purchases p WHERE p.coffee_id = c.id
-           ORDER BY p.date DESC, p.id DESC LIMIT 1) AS last_finished
+           ORDER BY r.updated_at DESC LIMIT 1) AS favorite_recipe''';
+
+  /// Coffees matching [filter]. In [ShelfView.library], one item per coffee
+  /// with the state of its current bag (see [currentBag]). In
+  /// [ShelfView.atHome], one item per coffee and state (open / unopened) of
+  /// the bags still at home; coffees with no bag at home are left out.
+  Future<List<CoffeeListItem>> search(CoffeeFilter filter) =>
+      filter.shelf == ShelfView.atHome ? _atHome(filter) : _library(filter);
+
+  Future<List<CoffeeListItem>> _library(CoffeeFilter filter) async {
+    final clause = buildFilterClause(filter);
+    // Same choice as currentBag(): the last opened bag at home, else the first
+    // bought still sealed, else the last bought.
+    final rank = 'CASE WHEN NOT ${atHomeBag('p')} THEN 2 '
+        'WHEN p.opened_date IS NOT NULL THEN 0 ELSE 1 END';
+    final rows = await db.rawQuery('''
+      SELECT c.*, $_listColumns,
+        b.roast_date AS bag_roast, b.opened_date AS bag_opened,
+        CASE WHEN NOT ${atHomeBag('b')} THEN b.finished_date END AS bag_finished,
+        CASE WHEN b.id IS NULL THEN 'none'
+             WHEN NOT ${atHomeBag('b')} THEN 'finished'
+             WHEN b.opened_date IS NOT NULL THEN 'open'
+             ELSE 'unopened' END AS bag_state
       FROM coffees c
+      LEFT JOIN purchases b ON b.id = (
+        SELECT p.id FROM purchases p WHERE p.coffee_id = c.id
+        ORDER BY $rank,
+          CASE $rank WHEN 0 THEN -p.opened_date WHEN 1 THEN p.date ELSE -p.date END,
+          CASE $rank WHEN 1 THEN p.id ELSE -p.id END
+        LIMIT 1)
       WHERE ${clause.where}
       ORDER BY ${orderByFor(filter.sort, reversed: filter.sortReversed)}
     ''', clause.args);
-    final origins = await _originsFor(rows.map((r) => r['id'] as int));
+    return _items(rows);
+  }
+
+  Future<List<CoffeeListItem>> _atHome(CoffeeFilter filter) async {
+    final clause = buildFilterClause(filter);
+    // One row per coffee and state. SQLite takes the bare roast_date from the
+    // row that gives the MAX / MIN: the last opened bag, the first bought
+    // sealed one.
+    final rows = await db.rawQuery('''
+      SELECT c.*, $_listColumns,
+        h.roast AS bag_roast, h.opened AS bag_opened, NULL AS bag_finished,
+        h.state AS bag_state, h.bag_count
+      FROM coffees c
+      JOIN (
+        SELECT p.coffee_id, 'open' AS state, COUNT(*) AS bag_count,
+          MAX(p.opened_date) AS opened, p.roast_date AS roast, NULL AS first_bought
+        FROM purchases p
+        WHERE ${atHomeBag('p')} AND p.opened_date IS NOT NULL
+        GROUP BY p.coffee_id
+        UNION ALL
+        SELECT p.coffee_id, 'unopened', COUNT(*), NULL, p.roast_date, MIN(p.date)
+        FROM purchases p
+        WHERE ${atHomeBag('p')} AND p.opened_date IS NULL
+        GROUP BY p.coffee_id
+      ) h ON h.coffee_id = c.id
+      WHERE ${clause.where}
+      ORDER BY ${orderByFor(filter.sort, reversed: filter.sortReversed)}
+    ''', clause.args);
+    return _items(rows);
+  }
+
+  Future<List<CoffeeListItem>> _items(List<Map<String, Object?>> rows) async {
+    final origins = await _originsFor(rows.map((r) => r['id'] as int).toSet());
     return [
       for (final r in rows)
         CoffeeListItem(
           Coffee.fromRow(r, origins: origins[r['id']] ?? []),
-          r['last_purchase'] == null
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(r['last_purchase'] as int),
+          _date(r['last_purchase']),
           r['purchase_count'] as int? ?? 0,
           favoriteRecipe: r['favorite_recipe'] as String?,
-          lastRoastDate: _date(r['last_roast']),
-          lastOpenedDate: _date(r['last_opened']),
-          lastFinishedDate: _date(r['last_finished']),
+          roastDate: _date(r['bag_roast']),
+          openedDate: _date(r['bag_opened']),
+          finishedDate: _date(r['bag_finished']),
+          state: BagState.values.byName(r['bag_state'] as String? ?? 'none'),
+          bagCount: (r['bag_count'] as num?)?.toInt() ?? 0,
         ),
     ];
   }

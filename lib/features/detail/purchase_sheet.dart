@@ -342,7 +342,7 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Text(
-                'It stays on your shelf until you mark it as finished.',
+                'It shows under At home until you mark it as finished.',
                 textAlign: TextAlign.center,
                 style: t.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
