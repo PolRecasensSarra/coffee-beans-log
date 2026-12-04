@@ -232,8 +232,11 @@ class _CoffeeEditScreenState extends ConsumerState<CoffeeEditScreen> {
       for (var i = 0; i < c.origins.length; i++) {
         _parts[i].writeTo(c.origins[i]);
       }
-      // A single origin is the whole coffee: no share to keep.
-      if (c.origins.length == 1) c.origins.single.percent = null;
+      // A single origin is the whole coffee: no share to keep. A blend with
+      // only one known component keeps its share.
+      if (c.composition == Composition.singleOrigin && c.origins.length == 1) {
+        c.origins.single.percent = null;
+      }
       c.moveDetailsToOrigins(); // clears any coffee-level leftovers
     }
     if (c.origins.length > 1) c.composition = Composition.blend;

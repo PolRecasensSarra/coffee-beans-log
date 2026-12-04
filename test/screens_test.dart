@@ -312,6 +312,175 @@ void main() {
       expect(saved.composition, Composition.blend);
     });
 
+    Future<void> openEdit(WidgetTester tester, int id) async {
+      appRouter.push('/coffee/$id/edit');
+      await _settle(tester);
+    }
+
+    Future<void> tapVisible(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await _settle(tester);
+    }
+
+    Future<void> chooseCountry(WidgetTester tester, String name) async {
+      await tester.enterText(find.widgetWithText(TextField, 'Search country'), name);
+      await _settle(tester);
+      await tester.tap(find
+          .descendant(of: find.byType(ListTile), matching: find.text(name))
+          .last);
+      await _settle(tester);
+    }
+
+    Future<Coffee> reload(WidgetTester tester, CoffeeRepository repo, int id) async =>
+        (await tester.runAsync(() => repo.getCoffee(id)))!;
+
+    testWidgets('farm and process typed before choosing a country go to that origin',
+        (tester) async {
+      final repo = await _pumpApp(tester, location: '/add');
+      await tester.enterText(find.byType(TextFormField).first, 'Huila lot');
+      await tester.enterText(find.widgetWithText(TextField, 'Finca El Paraíso'), 'La Palma');
+      await tapVisible(tester, find.text('Natural'));
+      await tapVisible(tester, find.text('Choose a country'));
+      await chooseCountry(tester, 'Colombia');
+      // Still the same values, now under the country.
+      expect(fieldWith('La Palma'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final saved = (await tester.runAsync(() => repo.search(const CoffeeFilter())))!
+          .single
+          .coffee;
+      expect(saved.origins.single.countryCode, 'CO');
+      expect(saved.origins.single.producer, 'La Palma');
+      expect(saved.origins.single.process, ProcessMethod.natural);
+      expect([saved.producer, saved.process], [null, null]);
+    });
+
+    testWidgets('removing the only origin keeps its details on the coffee', (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Solo', origins: [
+          Origin(countryCode: 'CO', producer: 'El Paraíso', process: ProcessMethod.washed),
+        ]));
+      });
+      await openEdit(tester, id);
+      await tapVisible(tester, find.text('Remove'));
+      expect(find.text('Choose a country'), findsOneWidget);
+      expect(fieldWith('El Paraíso'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final saved = await reload(tester, repo, id);
+      expect(saved.origins, isEmpty);
+      expect(saved.producer, 'El Paraíso');
+      expect(saved.process, ProcessMethod.washed);
+    });
+
+    testWidgets('changing only the process asks before leaving', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Solo', origins: [Origin(countryCode: 'CO')]));
+      });
+      await openEdit(tester, id);
+      await tapVisible(tester, find.text('Honey'));
+      await tester.tap(find.byTooltip('Cancel'));
+      await _settle(tester);
+      expect(find.text('Discard changes?'), findsOneWidget);
+    });
+
+    testWidgets('adding a component asks for its country and opens its details',
+        (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(
+            name: 'Duo', composition: Composition.blend, origins: [Origin(countryCode: 'BR')]));
+      });
+      await openEdit(tester, id);
+      await tapVisible(tester, find.text('Add component'));
+      await chooseCountry(tester, 'Ethiopia');
+      expect(find.text('Blend component'), findsOneWidget);
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(BottomSheet),
+              matching: find.widgetWithText(TextField, 'Finca El Paraíso')),
+          'Hambela');
+      await tester.tap(find.text('Done'));
+      await _settle(tester);
+      expect(componentRow('Ethiopia'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+
+      final saved = await reload(tester, repo, id);
+      expect(saved.origins.map((o) => o.countryCode), ['BR', 'ET']);
+      expect(saved.origins.last.producer, 'Hambela');
+    });
+
+    testWidgets('single origin can only be chosen with one component or none', (tester) async {
+      late int duo, one;
+      await _pumpApp(tester, seed: (r) async {
+        duo = await r.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
+          Origin(countryCode: 'BR'),
+          Origin(countryCode: 'CO'),
+        ]));
+        one = await r.saveCoffee(Coffee(
+            name: 'One', composition: Composition.blend, origins: [Origin(countryCode: 'BR')]));
+      });
+      bool singleEnabled() => tester
+          .widget<SegmentedButton<Composition>>(find.byType(SegmentedButton<Composition>))
+          .segments
+          .firstWhere((s) => s.value == Composition.singleOrigin)
+          .enabled;
+
+      await openEdit(tester, duo);
+      expect(singleEnabled(), isFalse);
+      appRouter.pop();
+      await _settle(tester);
+      await openEdit(tester, one);
+      expect(singleEnabled(), isTrue);
+    });
+
+    testWidgets('shares that do not add up to 100 are flagged', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
+          Origin(countryCode: 'BR', percent: 60),
+          Origin(countryCode: 'CO', percent: 30),
+        ]));
+      });
+      await openEdit(tester, id);
+      expect(find.text('Shares add up to 90% (not 100%).'), findsOneWidget);
+
+      await tapVisible(tester, componentRow('Colombia'));
+      await tester.enterText(fieldWith('30'), '40');
+      await tester.tap(find.text('Done'));
+      await _settle(tester);
+      expect(find.textContaining('Shares add up to'), findsNothing);
+    });
+
+    testWidgets('a one-component blend keeps its share; single origin drops it',
+        (tester) async {
+      late int id;
+      final repo = await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Part', composition: Composition.blend, origins: [
+          Origin(countryCode: 'BR', percent: 60),
+        ]));
+      });
+      await openEdit(tester, id);
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      expect((await reload(tester, repo, id)).origins.single.percent, 60);
+
+      await openEdit(tester, id);
+      await tapVisible(tester, find.text('Single origin'));
+      await tester.tap(find.text('Save'));
+      await _settle(tester);
+      final saved = await reload(tester, repo, id);
+      expect(saved.composition, Composition.singleOrigin);
+      expect(saved.origins.single.percent, isNull);
+    });
+
     testWidgets('the notes sheet keeps Done in its header, above the keyboard', (tester) async {
       await _pumpApp(tester, location: '/add');
       await tester.ensureVisible(find.text('Add notes'));
@@ -351,6 +520,40 @@ void main() {
       appRouter.go('/coffee/999999');
       await _settle(tester);
       expect(find.text('Coffee not found'), findsOneWidget);
+    });
+
+    testWidgets('a blend shows each component with its own process', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Duo', composition: Composition.blend, origins: [
+          Origin(countryCode: 'BR', region: 'Cerrado', producer: 'Veloso',
+              process: ProcessMethod.natural, percent: 60),
+          Origin(countryCode: 'CO', region: 'Huila', process: ProcessMethod.washed, percent: 40),
+        ]));
+      });
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+      expect(find.textContaining('Cerrado'), findsOneWidget);
+      expect(find.text('Natural'), findsOneWidget);
+      expect(find.text('Washed'), findsOneWidget);
+      expect(find.text('Veloso'), findsOneWidget);
+      expect(find.text('60%'), findsOneWidget);
+      // No single spec card mixing the components.
+      expect(find.text('PROCESS'), findsNothing);
+    });
+
+    testWidgets('a single origin shows its process in the spec grid', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Solo', origins: [
+          Origin(countryCode: 'ET', region: 'Guji', process: ProcessMethod.honey),
+        ]));
+      });
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+      expect(find.text('PROCESS'), findsOneWidget);
+      expect(find.text('Honey'), findsOneWidget);
+      expect(find.text('Guji'), findsOneWidget);
     });
 
     testWidgets('a new bag starts from the last one and saves with quick picks', (tester) async {

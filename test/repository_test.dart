@@ -345,6 +345,18 @@ void main() {
     expect(stats.byProcess[ProcessMethod.anaerobic], 1);
   });
 
+  test('a blend counts once per process, however many components share it', () async {
+    final before = (await repo.stats()).byProcess[ProcessMethod.honey] ?? 0;
+    await repo.saveCoffee(Coffee(name: 'Honey trio', composition: Composition.blend, origins: [
+      Origin(countryCode: 'CR', process: ProcessMethod.honey),
+      Origin(countryCode: 'CR', process: ProcessMethod.honey),
+      Origin(countryCode: 'SV', process: ProcessMethod.honey),
+    ]));
+    expect((await repo.stats()).byProcess[ProcessMethod.honey], before + 1);
+    expect(_names(await repo.search(const CoffeeFilter(processes: {ProcessMethod.honey}))),
+        ['Honey trio']);
+  });
+
   test('backup rejects foreign files', () async {
     final backup = BackupService(repo);
     expect(() => backup.restore(Uint8List.fromList(utf8.encode('{"a":1}')), replace: true),

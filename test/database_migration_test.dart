@@ -165,7 +165,8 @@ void main() {
             Map<String, Object?> coffee(int id, String name) => {
                   'id': id, 'name': name, 'form': 'wholeBean', 'composition': 'singleOrigin',
                   'producer': 'Farm $id', 'altitude_min': 1700, 'altitude_max': 1900,
-                  'varieties': 'Caturra', 'harvest': '2025', 'created_at': 0, 'updated_at': 0,
+                  'varieties': 'Caturra', 'harvest': '2025', 'process': 'washed',
+                  'created_at': 0, 'updated_at': 0,
                 };
             await db.insert('coffees', coffee(1, 'Single'));
             await db.insert('coffees', coffee(2, 'Blend')..['composition'] = 'blend');
@@ -184,22 +185,27 @@ void main() {
     final single = (await repo.getCoffee(1))!;
     expect(single.producer, isNull);
     final o = single.origins.single;
-    expect([o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest],
-        ['Huila', 'Farm 1', 1700, 1900, 'Caturra', '2025']);
+    expect([o.region, o.producer, o.altitudeMin, o.altitudeMax, o.varieties, o.harvest, o.process],
+        ['Huila', 'Farm 1', 1700, 1900, 'Caturra', '2025', ProcessMethod.washed]);
+    expect(single.process, isNull);
 
     final blend = (await repo.getCoffee(2))!;
     expect(blend.origins.map((o) => o.countryCode), ['BR', 'ET']);
     expect(blend.origins.first.producer, 'Farm 2');
-    expect(blend.origins.last.hasDetails, isFalse);
+    // Only the process described the whole blend: it goes to every origin.
+    expect(blend.origins.map((o) => o.process), [ProcessMethod.washed, ProcessMethod.washed]);
+    expect(blend.origins.last.producer, isNull);
 
     final unknown = (await repo.getCoffee(3))!;
-    expect([unknown.producer, unknown.altitudeMin, unknown.varieties, unknown.harvest],
-        ['Farm 3', 1700, 'Caturra', '2025']);
+    expect([unknown.producer, unknown.altitudeMin, unknown.varieties, unknown.harvest,
+        unknown.process], ['Farm 3', 1700, 'Caturra', '2025', ProcessMethod.washed]);
     expect(unknown.origins, isEmpty);
 
     // Running it again changes nothing.
     await moveOriginDetails(repo.db);
-    expect((await repo.getCoffee(2))!.origins.last.hasDetails, isFalse);
+    final again = (await repo.getCoffee(2))!;
+    expect(again.origins.last.producer, isNull);
+    expect(again.origins.map((o) => o.process), [ProcessMethod.washed, ProcessMethod.washed]);
   });
 
   test('v6 databases upgrade: the harvest joins the details already on the origin', () async {

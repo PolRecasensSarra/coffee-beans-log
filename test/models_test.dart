@@ -275,11 +275,18 @@ void main() {
     });
 
     test('copy keeps every origin field', () {
-      final a = Coffee(origins: [Origin(countryCode: 'CO', producer: 'X', percent: 60)]);
+      final a = Coffee(origins: [
+        Origin(countryCode: 'CO', region: 'Huila', producer: 'X', altitudeMin: 1700,
+            altitudeMax: 1900, varieties: 'Caturra', harvest: '2025',
+            process: ProcessMethod.washed, percent: 60),
+      ]);
       final b = a.copy();
-      b.origins.single.producer = 'Y';
+      expect(b.origins.single.toRow(1, 0), a.origins.single.toRow(1, 0));
+      b.origins.single
+        ..producer = 'Y'
+        ..process = ProcessMethod.natural;
       expect(a.origins.single.producer, 'X');
-      expect(b.origins.single.percent, 60);
+      expect(a.origins.single.process, ProcessMethod.washed);
     });
   });
 
