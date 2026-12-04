@@ -19,7 +19,7 @@ void showPurchaseSheet(BuildContext context, {required int coffeeId, Purchase? e
 }
 
 /// Usual bag sizes, in grams.
-const _bagSizes = [250, 340, 500, 1000];
+const _bagSizes = [100, 250, 340, 500, 1000];
 
 class PurchaseForm extends ConsumerStatefulWidget {
   const PurchaseForm({super.key, required this.coffeeId, this.existing});
