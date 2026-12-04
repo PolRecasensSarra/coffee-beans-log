@@ -408,14 +408,26 @@ class _BagSection extends ConsumerWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionLabel(
         'This bag',
-        trailing: others.isEmpty
-            ? null
-            : Text(
-                more == others.length
-                    ? '$more more unopened'
-                    : plural(others.length, 'more bag'),
-                style: t.labelMedium?.copyWith(color: scheme.outline),
-              ),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (others.isNotEmpty)
+            Text(
+              more == others.length ? '$more more unopened' : plural(others.length, 'more bag'),
+              style: t.labelMedium?.copyWith(color: scheme.outline),
+            ),
+          // The whole bag is edited at once (dates, price, shop…), like the
+          // bags in the purchase history further down.
+          if (latest != null)
+            IconButton(
+              tooltip: 'Edit bag',
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              color: scheme.primary,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              onPressed: () => showPurchaseSheet(context, coffeeId: coffeeId, existing: latest),
+            ),
+        ]),
       ),
       Card(child: Padding(padding: const EdgeInsets.all(16), child: body)),
     ]);

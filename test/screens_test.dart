@@ -697,6 +697,31 @@ void main() {
       expect(find.text('Open this bag'), findsOneWidget);
       expect(find.text('1 more unopened'), findsNothing);
     });
+
+    testWidgets('the pencil on This bag edits the bag shown', (tester) async {
+      late int id;
+      await _pumpApp(tester, seed: (r) async {
+        id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri'));
+        await r.savePurchase(Purchase(coffeeId: id, date: DateTime(2026, 11, 1)));
+      });
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+
+      final pencil = find.byTooltip('Edit bag');
+      await tester.scrollUntilVisible(pencil, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(pencil);
+      await _settle(tester);
+      expect(find.text('Edit bag'), findsOneWidget); // the sheet's title
+    });
+
+    testWidgets('no pencil on This bag before any bag is logged', (tester) async {
+      late int id;
+      await _pumpApp(tester,
+          seed: (r) async => id = await r.saveCoffee(Coffee(name: 'Kenya Nyeri')));
+      appRouter.go('/coffee/$id');
+      await _settle(tester);
+      expect(find.byTooltip('Edit bag'), findsNothing);
+    });
   });
 
   group('stats', () {
